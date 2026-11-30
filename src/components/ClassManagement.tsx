@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { isSameClassGroup } from '../utils/teacherUtils';
 
 interface ClassManagementProps {
   classes: SchoolClass[];
@@ -303,8 +304,10 @@ export const ClassManagement: React.FC<ClassManagementProps> = ({
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
           {filteredClasses.map((cls) => {
-            const classStudents = students.filter((s) => s.classGroup === cls.name);
-            const classTeachers = teachers.filter((t) => t.classes?.includes(cls.name));
+            const classStudents = students.filter((s) => isSameClassGroup(s.classGroup, cls.name));
+            const classTeachers = teachers.filter((t) =>
+              t.classes?.some((tc) => isSameClassGroup(tc, cls.name))
+            );
 
             return (
               <div

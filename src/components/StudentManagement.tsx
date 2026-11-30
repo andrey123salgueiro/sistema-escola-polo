@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { isSameClassGroup } from '../utils/teacherUtils';
 
 interface StudentManagementProps {
   students: Student[];
@@ -410,7 +411,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
   };
 
   const filteredStudents = students.filter((s) => {
-    if (selectedClass !== 'all' && s.classGroup !== selectedClass) return false;
+    if (selectedClass !== 'all' && !isSameClassGroup(s.classGroup, selectedClass)) return false;
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const match =

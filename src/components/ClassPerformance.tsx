@@ -22,7 +22,7 @@ import {
   PieChart,
 } from 'lucide-react';
 import { triggerPrint } from '../utils/print';
-import { getTeacherClasses } from '../utils/teacherUtils';
+import { getTeacherClasses, isSameClassGroup } from '../utils/teacherUtils';
 
 interface ClassPerformanceProps {
   classes: SchoolClass[];
@@ -46,7 +46,7 @@ export const ClassPerformance: React.FC<ClassPerformanceProps> = ({
     ? classes
     : teacherClasses.map(
         (clsName) =>
-          classes.find((c) => c.name === clsName) || { id: clsName, name: clsName }
+          classes.find((c) => isSameClassGroup(c.name, clsName)) || { id: clsName, name: clsName }
       );
 
   const defaultClass = isDiretora ? 'all' : teacherClasses[0] || 'all';
@@ -59,11 +59,14 @@ export const ClassPerformance: React.FC<ClassPerformanceProps> = ({
   const activeReports = reports.filter((r) => {
     if (r.status !== 'enviado' && r.status !== 'visto') return false;
     if (!isDiretora) {
-      if (teacherClasses.length === 0 || !teacherClasses.includes(r.classGroup)) {
+      if (
+        teacherClasses.length === 0 ||
+        !teacherClasses.some((tc) => isSameClassGroup(tc, r.classGroup))
+      ) {
         return false;
       }
     }
-    if (selectedClass !== 'all' && r.classGroup !== selectedClass) return false;
+    if (selectedClass !== 'all' && !isSameClassGroup(r.classGroup, selectedClass)) return false;
     if (selectedBimester !== 'all' && r.bimester !== selectedBimester) return false;
     return true;
   });

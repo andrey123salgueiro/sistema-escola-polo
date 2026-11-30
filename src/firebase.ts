@@ -699,11 +699,15 @@ export async function batchSaveStudents(students: Student[]): Promise<void> {
   const path = 'students';
   try {
     await markCollectionSeeded('students');
-    const batch = writeBatch(db);
-    students.forEach((student) => {
-      batch.set(doc(db, 'students', student.id), sanitizeForFirestore(student));
-    });
-    await batch.commit();
+    const CHUNK_SIZE = 450;
+    for (let i = 0; i < students.length; i += CHUNK_SIZE) {
+      const chunk = students.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      chunk.forEach((student) => {
+        batch.set(doc(db, 'students', student.id), sanitizeForFirestore(student));
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

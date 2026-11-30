@@ -16,6 +16,23 @@ export function normalizeTeacherText(value: string): string {
     .trim();
 }
 
+export function normalizeClassKey(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[°º˚]/g, 'o')
+    .replace(/ª/g, 'a')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+export function isSameClassGroup(a?: string | null, b?: string | null): boolean {
+  const keyA = normalizeClassKey(a);
+  const keyB = normalizeClassKey(b);
+  return keyA !== '' && keyA === keyB;
+}
+
 export function getTeacherSubjects(
   user?: Pick<User, 'subject' | 'subjects'> | null
 ): string[] {
@@ -81,9 +98,8 @@ function getMappedSubjectsEntry(
     return exact;
   }
 
-  const targetKey = normalizeTeacherText(classGroup);
   for (const [key, list] of Object.entries(user.classSubjects)) {
-    if (normalizeTeacherText(key) === targetKey && Array.isArray(list) && list.length > 0) {
+    if (isSameClassGroup(key, classGroup) && Array.isArray(list) && list.length > 0) {
       return list;
     }
   }

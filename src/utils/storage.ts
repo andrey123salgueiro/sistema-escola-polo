@@ -28,6 +28,14 @@ const CLASSES_KEY = `pre_conselho_${DB_SCOPE}_classes`;
 const SUBJECTS_KEY = `pre_conselho_${DB_SCOPE}_subjects`;
 const STUDENTS_KEY = `pre_conselho_${DB_SCOPE}_students`;
 
+function safeSetStorageItem(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (e) {
+    console.warn(`LocalStorage write skipped for ${key}:`, e);
+  }
+}
+
 export function getStoredUsers(): User[] {
   try {
     const raw = localStorage.getItem(USERS_KEY);
@@ -69,7 +77,7 @@ export function getStoredUsers(): User[] {
 }
 
 export function saveStoredUsers(users: User[]) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  safeSetStorageItem(USERS_KEY, JSON.stringify(users));
 }
 
 export function getStoredSections(): QuestionSection[] {
@@ -87,7 +95,7 @@ export function getStoredSections(): QuestionSection[] {
 }
 
 export function saveStoredSections(sections: QuestionSection[]) {
-  localStorage.setItem(SECTIONS_KEY, JSON.stringify(sections));
+  safeSetStorageItem(SECTIONS_KEY, JSON.stringify(sections));
 }
 
 export function getStoredQuestions(): Question[] {
@@ -105,7 +113,7 @@ export function getStoredQuestions(): Question[] {
 }
 
 export function saveStoredQuestions(questions: Question[]) {
-  localStorage.setItem(QUESTIONS_KEY, JSON.stringify(questions));
+  safeSetStorageItem(QUESTIONS_KEY, JSON.stringify(questions));
 }
 
 export function getStoredReports(): PreCouncilReport[] {
@@ -134,7 +142,7 @@ export function getStoredReports(): PreCouncilReport[] {
 }
 
 export function saveStoredReports(reports: PreCouncilReport[]) {
-  localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+  safeSetStorageItem(REPORTS_KEY, JSON.stringify(reports));
 }
 
 export function getStoredClasses(): SchoolClass[] {
@@ -152,7 +160,7 @@ export function getStoredClasses(): SchoolClass[] {
 }
 
 export function saveStoredClasses(classes: SchoolClass[]) {
-  localStorage.setItem(CLASSES_KEY, JSON.stringify(classes));
+  safeSetStorageItem(CLASSES_KEY, JSON.stringify(classes));
 }
 
 export function getStoredStudents(): Student[] {
@@ -170,7 +178,7 @@ export function getStoredStudents(): Student[] {
 }
 
 export function saveStoredStudents(students: Student[]) {
-  localStorage.setItem(STUDENTS_KEY, JSON.stringify(students));
+  safeSetStorageItem(STUDENTS_KEY, JSON.stringify(students));
 }
 
 export function getStoredSubjects(): SchoolSubject[] {
@@ -188,7 +196,7 @@ export function getStoredSubjects(): SchoolSubject[] {
 }
 
 export function saveStoredSubjects(subjects: SchoolSubject[]) {
-  localStorage.setItem(SUBJECTS_KEY, JSON.stringify(subjects));
+  safeSetStorageItem(SUBJECTS_KEY, JSON.stringify(subjects));
 }
 
 export function getCurrentUser(): User | null {
@@ -205,10 +213,14 @@ export function getCurrentUser(): User | null {
 }
 
 export function setCurrentUser(user: User | null) {
-  if (user) {
-    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
-  } else {
-    localStorage.removeItem(CURRENT_USER_KEY);
+  try {
+    if (user) {
+      localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(CURRENT_USER_KEY);
+    }
+  } catch (e) {
+    console.warn('LocalStorage current_user write skipped:', e);
   }
 }
 

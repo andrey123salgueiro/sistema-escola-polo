@@ -27,6 +27,7 @@ import {
   getTeacherClasses,
   getTeacherSubjects,
   getTeacherSubjectsForClass,
+  isSameClassGroup,
 } from '../utils/teacherUtils';
 
 interface ReleaseReportManagementProps {
@@ -143,7 +144,7 @@ export const ReleaseReportManagement: React.FC<ReleaseReportManagementProps> = (
           const alreadyExists = reports.some(
             (r) =>
               r.teacherId === teacher.id &&
-              r.classGroup === cls &&
+              isSameClassGroup(r.classGroup, cls) &&
               r.bimester === bimester
           );
 
@@ -208,7 +209,7 @@ export const ReleaseReportManagement: React.FC<ReleaseReportManagementProps> = (
       const alreadyExists = reports.some((r) => {
         if (
           r.teacherId !== teacher.id ||
-          r.classGroup !== selectedClass ||
+          !isSameClassGroup(r.classGroup, selectedClass) ||
           r.bimester !== bimester
         ) {
           return false;

@@ -24,7 +24,7 @@ import {
   Users,
 } from 'lucide-react';
 import { triggerPrint } from '../utils/print';
-import { getTeacherClasses } from '../utils/teacherUtils';
+import { getTeacherClasses, isSameClassGroup } from '../utils/teacherUtils';
 
 interface ClassPanoramaProps {
   classes: SchoolClass[];
@@ -52,8 +52,9 @@ export const ClassPanorama: React.FC<ClassPanoramaProps> = ({
     if (!isTeacher) return classes;
     const assigned = getTeacherClasses(currentUser);
     if (assigned.length === 0) return [];
-    const byName = new Map<string, SchoolClass>(classes.map((c) => [c.name, c]));
-    return assigned.map((clsName) => byName.get(clsName) || { id: clsName, name: clsName });
+    return assigned.map(
+      (clsName) => classes.find((c) => isSameClassGroup(c.name, clsName)) || { id: clsName, name: clsName }
+    );
   }, [classes, isTeacher, currentUser]);
 
   // Determine initial class safely
@@ -69,7 +70,7 @@ export const ClassPanorama: React.FC<ClassPanoramaProps> = ({
   useEffect(() => {
     if (
       visibleClasses.length > 0 &&
-      (!selectedClass || !visibleClasses.some((c) => c.name === selectedClass))
+      (!selectedClass || !visibleClasses.some((c) => isSameClassGroup(c.name, selectedClass)))
     ) {
       setSelectedClass(visibleClasses[0].name);
     } else if (visibleClasses.length === 0 && selectedClass) {
@@ -80,7 +81,7 @@ export const ClassPanorama: React.FC<ClassPanoramaProps> = ({
   // Filter completed/submitted reports for this class and bimester
   const classReports = useMemo(() => {
     return reports.filter((r) => {
-      if (r.classGroup !== selectedClass) return false;
+      if (!isSameClassGroup(r.classGroup, selectedClass)) return false;
       if (selectedBimester !== 'Todos' && r.bimester !== selectedBimester) return false;
       return r.status === 'enviado' || r.status === 'visto';
     });
@@ -89,7 +90,7 @@ export const ClassPanorama: React.FC<ClassPanoramaProps> = ({
   // Filter pending reports for this class and bimester
   const pendingReports = useMemo(() => {
     return reports.filter((r) => {
-      if (r.classGroup !== selectedClass) return false;
+      if (!isSameClassGroup(r.classGroup, selectedClass)) return false;
       if (selectedBimester !== 'Todos' && r.bimester !== selectedBimester) return false;
       return r.status === 'pendente' || r.status === 'rascunho';
     });
@@ -97,7 +98,7 @@ export const ClassPanorama: React.FC<ClassPanoramaProps> = ({
 
   // Filter students for this class
   const classStudents = useMemo(() => {
-    return students.filter((s) => s.classGroup === selectedClass);
+    return students.filter((s) => isSameClassGroup(s.classGroup, selectedClass));
   }, [students, selectedClass]);
 
   // Consolidate dimension ratings

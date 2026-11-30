@@ -21,6 +21,7 @@ import {
   getTeacherClasses,
   getTeacherSubjects,
   getTeacherSubjectsForClass,
+  isSameClassGroup,
   isUnassignedReportComponent,
 } from '../utils/teacherUtils';
 import {
@@ -33,7 +34,6 @@ import {
   AlertCircle,
   FileCheck,
   Printer,
-  Sparkles,
   Layers,
   ArrowLeft,
   Lock,
@@ -143,8 +143,17 @@ export const ReportForm: React.FC<ReportFormProps> = ({
       ? getTeacherSubjectsForClass(currentUser, classGroup)
       : teacherSubjects;
 
-  // Students of current classGroup
-  const currentClassStudents = students.filter((s) => s.classGroup === classGroup);
+  // Students of current classGroup (normalized for ° vs º, spacing, casing differences) sorted by rollNumber/name
+  const currentClassStudents = students
+    .filter((s) => isSameClassGroup(s.classGroup, classGroup))
+    .sort((a, b) => {
+      const numA = parseInt(a.rollNumber || '', 10);
+      const numB = parseInt(b.rollNumber || '', 10);
+      if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+        return numA - numB;
+      }
+      return (a.name || '').localeCompare(b.name || '', 'pt-BR');
+    });
 
   // Calculate completion percentage
   const totalQuestions = questions.length;
@@ -258,59 +267,6 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     onSaveReport(reportToSave);
   };
 
-  // Helper to pre-fill a demo response to assist rapid testing
-  const handleFillDemoAnswers = () => {
-    const demo: Record<string, string> = {};
-    questions.forEach((q) => {
-      if (q.id === 'q-1') {
-        demo[q.id] = 'A turma demonstra bom rendimento e assimilação dos conteúdos planejados. Aproximadamente 80% atingiram o nível esperado de aprendizagem.';
-      } else if (q.id === 'q-2') {
-        demo[q.id] = 'Participação muito ativa e respeitosa. Há bom engajamento nas dinâmicas em grupo e nas atividades individuais.';
-      } else if (q.id === 'q-3') {
-        demo[q.id] = 'Algumas dificuldades pontuais na interpretação de textos complexos e cálculos contextualizados de fixação.';
-      } else if (q.id === 'q-4') {
-        demo[q.id] = 'Dois estudantes tiveram faltas reincidentes por motivos de saúde da família; coordenação já orientada.';
-      } else if (q.id === 'q-5') {
-        demo[q.id] = 'Alunos destaque: Gustavo Henrique e Mariana Santos, pela dedicação constante e solidariedade acadêmica com a turma.';
-      } else if (q.id === 'q-6') {
-        demo[q.id] = 'Aluno Pedro necessita de encaminhamento para acompanhamento no contraturno de reforço.';
-      } else if (q.id === 'q-7') {
-        demo[q.id] = 'Aulas práticas com jogos pedagógicos e mapas mentais. Planejamos simulado diagnóstico no início do próximo ciclo.';
-      } else if (q.id === 'q-8') {
-        demo[q.id] = 'Recomenda-se reunião de alinhamento com os pais sobre o cumprimento dos prazos de tarefas.';
-      } else if (q.id === 'q-9') {
-        demo[q.id] = 'Turma harmoniosa e com forte potencial para os próximos trimestres com o suporte da equipe pedagógica.';
-      } else {
-        demo[q.id] = `Observações pedagógicas detalhadas sobre ${q.prompt.slice(0, 30)}...`;
-      }
-    });
-    setAnswers(demo);
-
-    // Also fill dimension ratings
-    const demoDims: Record<string, ConceptRating> = {
-      aprendizagem: 'bom',
-      participacao: 'otimo',
-      disciplina: 'bom',
-      tarefas: 'bom',
-      frequencia: 'regular',
-      convivencia: 'otimo',
-    };
-    setDimensionRatings(demoDims);
-
-    // Fill sample student ratings
-    const demoStudents: Record<string, { rating: ConceptRating; notes?: string }> = {};
-    currentClassStudents.forEach((s, idx) => {
-      if (idx === 0) demoStudents[s.id] = { rating: 'otimo', notes: 'Destaque e liderança' };
-      else if (idx === 4) demoStudents[s.id] = { rating: 'regular', notes: 'Necessita reforço' };
-      else if (idx === 8) demoStudents[s.id] = { rating: 'ruim', notes: 'Faltas e tarefas pendentes' };
-      else demoStudents[s.id] = { rating: 'bom' };
-    });
-    setStudentRatings(demoStudents);
-
-    setSaveSuccessMsg('Perguntas e avaliação conceitual preenchidas para teste rápido!');
-    setTimeout(() => setSaveSuccessMsg(null), 3000);
-  };
-
   const handleMarkAllStudentsBom = () => {
     const updated: Record<string, { rating: ConceptRating; notes?: string }> = {};
     currentClassStudents.forEach((s) => {
@@ -364,26 +320,12 @@ export const ReportForm: React.FC<ReportFormProps> = ({
       </div>
 
       {/* Top Banner Alert for teacher */}
-      <div className="mb-6 bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-900 shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <FileCheck className="w-5 h-5 text-amber-700 shrink-0" />
-          <div>
-            <span className="font-bold">Formulário Digital Oficial:</span> Preencha
-            diretamente no computador ou celular. Seus dados são salvos
-            automaticamente e arquivados no painel da diretora.
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleFillDemoAnswers}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-lg font-medium transition-colors text-xs"
-            title="Preencher com texto exemplo para teste rápido"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Preenchimento Rápido (Exemplo)</span>
-          </button>
+      <div className="mb-6 bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex items-center gap-2.5 text-xs text-amber-900 shadow-xs">
+        <FileCheck className="w-5 h-5 text-amber-700 shrink-0" />
+        <div>
+          <span className="font-bold">Formulário Digital Oficial:</span> Preencha
+          diretamente no computador ou celular. Seus dados são salvos
+          automaticamente e arquivados no painel da diretora.
         </div>
       </div>
 
@@ -651,7 +593,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
             </div>
 
             {/* Student Individual Evaluations */}
-            {currentClassStudents.length > 0 && (
+            {currentClassStudents.length > 0 ? (
               <div className="mt-6 pt-5 border-t border-amber-200">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                   <div>
@@ -757,6 +699,21 @@ export const ReportForm: React.FC<ReportFormProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 pt-5 border-t border-amber-200">
+                <div className="bg-white/90 border border-amber-200 rounded-xl p-4 flex items-start gap-3 text-xs text-stone-700">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-stone-900">
+                      Nenhum estudante vinculado à turma "{classGroup}".
+                    </p>
+                    <p className="text-[11px] text-stone-600 mt-0.5">
+                      Caso esta turma já possua alunos, solicite à Direção verificar na aba{' '}
+                      <strong>Alunos e Turmas</strong> se os estudantes estão cadastrados exatamente nesta turma.
+                    </p>
+                  </div>
                 </div>
               </div>
             )}

@@ -10,6 +10,7 @@ import {
   getTeacherClasses,
   getTeacherSubjects,
   getTeacherSubjectsForClass,
+  isSameClassGroup,
   isUnassignedReportComponent,
   normalizeTeacherText,
 } from '../utils/teacherUtils';
@@ -73,7 +74,7 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
     if (
       (r.status === 'pendente' || r.status === 'rascunho') &&
       teacherClasses.length > 0 &&
-      !teacherClasses.includes(r.classGroup)
+      !teacherClasses.some((tc) => isSameClassGroup(tc, r.classGroup))
     ) {
       return false;
     }
@@ -97,7 +98,7 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
   ).filter(Boolean);
 
   const filtered = teacherReports.filter((r) => {
-    if (selectedClass !== 'all' && r.classGroup !== selectedClass) return false;
+    if (selectedClass !== 'all' && !isSameClassGroup(r.classGroup, selectedClass)) return false;
     if (
       selectedSubjectFilter !== 'all' &&
       normalizeTeacherText(r.component) !== normalizeTeacherText(selectedSubjectFilter)
