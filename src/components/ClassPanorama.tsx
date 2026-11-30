@@ -536,12 +536,13 @@ export const ClassPanorama: React.FC<ClassPanoramaProps> = ({
                     }[] = [];
 
                     classReports.forEach((rep) => {
-                      if (rep.studentRatings && rep.studentRatings[std.id]?.rating) {
+                      const entry = rep.studentRatings?.[std.id];
+                      if (entry?.rating) {
                         teacherRatings.push({
                           teacher: rep.teacherName,
                           component: rep.component,
-                          rating: rep.studentRatings[std.id].rating,
-                          notes: rep.studentRatings[std.id].notes,
+                          rating: entry.rating,
+                          notes: entry.notes,
                         });
                       }
                     });

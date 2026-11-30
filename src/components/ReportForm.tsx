@@ -118,7 +118,7 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     activeReport?.dimensionRatings || {}
   );
   const [studentRatings, setStudentRatings] = useState<
-    Record<string, { rating: ConceptRating; notes?: string }>
+    Record<string, { rating?: ConceptRating; notes?: string }>
   >(activeReport?.studentRatings || {});
 
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
@@ -178,14 +178,14 @@ export const ReportForm: React.FC<ReportFormProps> = ({
 
   const handleStudentRatingChange = (
     stdId: string,
-    rating: ConceptRating,
+    rating?: ConceptRating,
     notes?: string
   ) => {
     setStudentRatings((prev) => ({
       ...prev,
       [stdId]: {
         rating,
-        notes: notes !== undefined ? notes : prev[stdId]?.notes || '',
+        notes: notes !== undefined ? notes : prev[stdId]?.notes,
       },
     }));
   };
@@ -265,17 +265,6 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     };
 
     onSaveReport(reportToSave);
-  };
-
-  const handleMarkAllStudentsBom = () => {
-    const updated: Record<string, { rating: ConceptRating; notes?: string }> = {};
-    currentClassStudents.forEach((s) => {
-      updated[s.id] = {
-        rating: 'bom',
-        notes: studentRatings[s.id]?.notes || '',
-      };
-    });
-    setStudentRatings(updated);
   };
 
   // Sort sections and questions
@@ -595,29 +584,19 @@ export const ReportForm: React.FC<ReportFormProps> = ({
             {/* Student Individual Evaluations */}
             {currentClassStudents.length > 0 ? (
               <div className="mt-6 pt-5 border-t border-amber-200">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                  <div>
-                    <h5 className="text-xs font-bold uppercase tracking-wider text-stone-900 flex items-center gap-1.5">
-                      <Users className="w-4 h-4 text-amber-700" />
-                      <span>Avaliação Conceitual Individual dos Alunos da Turma</span>
-                    </h5>
-                    <p className="text-[11px] text-stone-500">
-                      Atribua o conceito individual de cada estudante da turma nesta disciplina:
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleMarkAllStudentsBom}
-                    className="text-[11px] font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-3 py-1.5 rounded-lg transition-colors self-start sm:self-auto shadow-2xs"
-                  >
-                    Marcar todos com conceito Bom
-                  </button>
+                <div className="mb-3">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-stone-900 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-amber-700" />
+                    <span>Avaliação Conceitual Individual dos Alunos da Turma</span>
+                  </h5>
+                  <p className="text-[11px] text-stone-500">
+                    Atribua o conceito individual de cada estudante da turma nesta disciplina:
+                  </p>
                 </div>
 
                 <div className="bg-white rounded-xl border border-stone-200 overflow-hidden divide-y divide-stone-100">
                   {currentClassStudents.map((std) => {
-                    const stRating = studentRatings[std.id]?.rating || 'bom';
+                    const stRating = studentRatings[std.id]?.rating;
                     const stNotes = studentRatings[std.id]?.notes || '';
 
                     return (
@@ -675,7 +654,13 @@ export const ReportForm: React.FC<ReportFormProps> = ({
                               <button
                                 key={r}
                                 type="button"
-                                onClick={() => handleStudentRatingChange(std.id, r, stNotes)}
+                                onClick={() =>
+                                  handleStudentRatingChange(
+                                    std.id,
+                                    stRating === r ? undefined : r,
+                                    stNotes
+                                  )
+                                }
                                 className={`px-2.5 py-1 rounded text-[11px] border border-stone-200 transition-all ${btnClass}`}
                               >
                                 {label}

@@ -83,7 +83,7 @@ export interface PreCouncilReport {
   answers: Record<string, string>; // questionId -> response
   // Formulário conceitual: Ruim, Regular, Bom, Ótimo
   dimensionRatings?: Record<string, ConceptRating>; // dimensionId -> rating
-  studentRatings?: Record<string, { rating: ConceptRating; notes?: string }>; // studentId -> { rating, notes }
+  studentRatings?: Record<string, { rating?: ConceptRating; notes?: string }>; // studentId -> { rating, notes }
   status: 'pendente' | 'rascunho' | 'enviado' | 'visto';
   createdAt: string;
   updatedAt: string;
