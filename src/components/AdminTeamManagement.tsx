@@ -16,6 +16,9 @@ import {
   Briefcase,
   UserCheck,
   Info,
+  ArrowUpRight,
+  X,
+  Crown,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -26,10 +29,12 @@ interface AdminTeamManagementProps {
   onAddAdminUser: (newAdmin: User) => Promise<void> | void;
   onUpdateAdminUser: (updatedAdmin: User) => Promise<void> | void;
   onDeleteAdminUser: (adminId: string) => Promise<void> | void;
+  onPromoteUserToDirector?: (promotedUser: User) => Promise<void> | void;
 }
 
 const POSITION_SUGGESTIONS = [
   'Direção Geral',
+  'Diretor(a)',
   'Direção Auxiliar',
   'Secretário',
   'Secretária',
@@ -37,6 +42,12 @@ const POSITION_SUGGESTIONS = [
   'Coordenadora Técnica',
   'Pedagogo',
   'Pedagoga',
+];
+
+const DIRECTOR_POSITION_OPTIONS = [
+  'Direção Geral',
+  'Diretor(a)',
+  'Diretor(a) Auxiliar',
 ];
 
 function normalizeText(value: string): string {
@@ -63,10 +74,21 @@ function suggestEmail(fullName: string): string {
   return `${slug || 'equipe'}@escola.pr.gov.br`;
 }
 
+export function isDirectorPosition(position?: string): boolean {
+  const norm = normalizeText(position || '');
+  if (!norm) return false;
+  return (
+    norm.includes('direcao geral') ||
+    norm === 'direcao' ||
+    norm.includes('diretor')
+  );
+}
+
 export function isGeneralDirector(user?: User | null): boolean {
   if (!user || user.role !== 'diretora') return false;
   if (user.id === 'user-diretora') return true;
-  return normalizeText(user.username || '') === 'admin';
+  if (normalizeText(user.username || '') === 'admin') return true;
+  return isDirectorPosition(user.position);
 }
 
 export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
@@ -76,9 +98,18 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   onAddAdminUser,
   onUpdateAdminUser,
   onDeleteAdminUser,
+  onPromoteUserToDirector,
 }) => {
   const [showForm, setShowForm] = useState(false);
+  const [isNewDirectorMode, setIsNewDirectorMode] = useState(false);
   const [editingAdminId, setEditingAdminId] = useState<string | null>(null);
+  const [showPromoteModal, setShowPromoteModal] = useState(false);
+  const [promoteSearch, setPromoteSearch] = useState('');
+  const [promoteSelectedUserId, setPromoteSelectedUserId] = useState('');
+  const [promotePosition, setPromotePosition] = useState('Direção Geral');
+  const [promoteEmail, setPromoteEmail] = useState('');
+  const [promotePassword, setPromotePassword] = useState('');
+  const [promoteError, setPromoteError] = useState<string | null>(null);
 
   // Form states
   const [name, setName] = useState('');
@@ -101,6 +132,23 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   const formRef = useRef<HTMLDivElement | null>(null);
 
   const isMainDirector = isGeneralDirector(currentUser);
+  const activeDirectorCount = adminUsers.filter((u) => isGeneralDirector(u)).length;
+
+  // Users eligible to be promoted to Director (all teachers + non-director admin members)
+  const promotableUsers = allUsers
+    .filter((u) => u.id !== currentUser.id && !isGeneralDirector(u))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+  const filteredPromotableUsers = promotableUsers.filter((u) => {
+    const q = normalizeText(promoteSearch);
+    if (!q) return true;
+    return (
+      normalizeText(u.name).includes(q) ||
+      normalizeText(u.email || '').includes(q) ||
+      normalizeText(u.subject || '').includes(q) ||
+      normalizeText(u.position || '').includes(q)
+    );
+  });
 
   const resetForm = () => {
     setName('');
@@ -112,6 +160,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     setPassword('123');
     setShowFormPassword(false);
     setEditingAdminId(null);
+    setIsNewDirectorMode(false);
     setFormError(null);
     setShowForm(false);
   };
@@ -122,21 +171,100 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     }, 50);
   };
 
-  const handleOpenNew = () => {
+  const handleOpenNew = (asDirector: boolean = false) => {
     resetForm();
+    setIsNewDirectorMode(asDirector);
+    setPosition(asDirector ? 'Direção Geral' : 'Pedagogo(a)');
     setShowForm(true);
     scrollToForm();
+  };
+
+  const handleOpenPromoteModal = (preselectedUser?: User) => {
+    const target = preselectedUser || promotableUsers[0] || null;
+    setPromoteSearch('');
+    setPromoteSelectedUserId(target?.id || '');
+    setPromotePosition('Direção Geral');
+    setPromoteEmail(target?.email || '');
+    setPromotePassword(target?.password || '123');
+    setPromoteError(null);
+    setShowPromoteModal(true);
+  };
+
+  const handleSelectPromoteUser = (userId: string) => {
+    setPromoteSelectedUserId(userId);
+    const found = promotableUsers.find((u) => u.id === userId);
+    if (found) {
+      setPromoteEmail(found.email || suggestEmail(found.name));
+      setPromotePassword(found.password || '123');
+    }
+    setPromoteError(null);
+  };
+
+  const handleConfirmPromote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPromoteError(null);
+
+    const target = allUsers.find((u) => u.id === promoteSelectedUserId);
+    if (!target) {
+      setPromoteError('Selecione um usuário ou professor para promover a Diretor(a).');
+      return;
+    }
+
+    const cleanPos = promotePosition.trim() || 'Direção Geral';
+    const cleanEmail = (promoteEmail.trim() || target.email || suggestEmail(target.name)).toLowerCase();
+    const cleanPass = promotePassword.trim() || target.password || '123';
+
+    if (!cleanEmail.includes('@')) {
+      setPromoteError('Informe um e-mail de login válido.');
+      return;
+    }
+
+    if (cleanPass.length < 3) {
+      setPromoteError('A senha deve ter pelo menos 3 caracteres.');
+      return;
+    }
+
+    const duplicateEmail = allUsers.some(
+      (u) => u.id !== target.id && normalizeText(u.email || '') === normalizeText(cleanEmail)
+    );
+    if (duplicateEmail) {
+      setPromoteError('Este e-mail já está em uso por outro usuário.');
+      return;
+    }
+
+    const finalPos = isDirectorPosition(cleanPos) ? cleanPos : `Diretor(a) · ${cleanPos}`;
+    const promotedUser: User = {
+      ...target,
+      role: 'diretora',
+      position: finalPos,
+      username: target.username || suggestUsername(target.name),
+      email: cleanEmail,
+      password: cleanPass,
+    };
+
+    if (onPromoteUserToDirector) {
+      await onPromoteUserToDirector(promotedUser);
+    } else {
+      await onUpdateAdminUser(promotedUser);
+    }
+
+    setShowPromoteModal(false);
+    setFeedbackMsg(
+      `${promotedUser.name} foi promovido(a) para ${finalPos}! Já pode acessar pela aba Acesso Administrativo com o e-mail ${cleanEmail}.`
+    );
+    setTimeout(() => setFeedbackMsg(null), 6000);
   };
 
   const handleStartEdit = (member: User) => {
     if (!isMainDirector && member.id !== currentUser.id) {
       setFeedbackMsg(
-        'Somente a Direção Geral (Ana Paula) pode editar dados ou senhas de outros integrantes.'
+        'Somente a Direção Geral pode editar dados ou senhas de outros integrantes.'
       );
       setTimeout(() => setFeedbackMsg(null), 4000);
       return;
     }
 
+    setIsNewDirectorMode(false);
     setEditingAdminId(member.id);
     setName(member.name);
     setPosition(member.position || 'Direção / Equipe Gestora');
@@ -204,10 +332,20 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       return;
     }
 
+    const duplicateEmail = otherUsers.some(
+      (u) => normalizeText(u.email || '') === normalizeText(cleanEmail)
+    );
+    if (duplicateEmail) {
+      setFormError(
+        `O e-mail "${cleanEmail}" já está em uso por outro cadastro. Informe um e-mail diferente.`
+      );
+      return;
+    }
+
     if (editingAdminId) {
       if (!isMainDirector && editingAdminId !== currentUser.id) {
         setFormError(
-          'Somente a Direção Geral (Ana Paula) pode alterar os dados ou a senha de outro membro.'
+          'Somente a Direção Geral pode alterar os dados ou a senha de outro membro.'
         );
         return;
       }
@@ -299,15 +437,41 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            id="btn-new-admin-member"
-            onClick={handleOpenNew}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-colors shrink-0 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4 text-amber-400" />
-            <span>Cadastrar Membro da Equipe</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isMainDirector && (
+              <>
+                <button
+                  type="button"
+                  id="btn-new-director"
+                  onClick={() => handleOpenNew(true)}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors shrink-0 cursor-pointer"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>Cadastrar Outro Diretor</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="btn-promote-to-director"
+                  onClick={() => handleOpenPromoteModal()}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-colors shrink-0 cursor-pointer"
+                >
+                  <ArrowUpRight className="w-4 h-4" />
+                  <span>Promover Professor / Usuário a Diretor</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              id="btn-new-admin-member"
+              onClick={() => handleOpenNew(false)}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-colors shrink-0 cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4 text-amber-400" />
+              <span>Cadastrar Membro da Equipe</span>
+            </button>
+          </div>
         </div>
 
         {/* Helpful Info Box */}
@@ -316,13 +480,13 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
           <div className="space-y-1">
             <p className="font-semibold">
               {isMainDirector
-                ? 'Acesso da Direção Geral ativo: você pode gerenciar acessos, senhas e exclusões de toda a equipe.'
+                ? 'Acesso da Direção Geral ativo: você pode cadastrar outro Diretor, promover qualquer professor ou membro da equipe a Diretor e gerenciar acessos.'
                 : 'Permissões da Equipe Administrativa: você pode editar seus próprios dados e senha.'}
             </p>
             <p className="text-[11px] text-amber-900/85">
               {isMainDirector
-                ? 'Cada integrante entra na aba "Acesso Administrativo" usando seu e-mail completo (@escola.pr.gov.br) e sua senha individual. Apenas a Direção Geral pode editar senhas de outros membros ou remover acessos.'
-                : 'Somente a Direção Geral (Ana Paula) possui permissão para visualizar ou alterar senhas de outros integrantes e excluir acessos.'}
+                ? 'Para transição de gestão escolar, cadastre um novo Diretor ou promova um professor eleito — o novo Diretor entrará na aba "Acesso Administrativo" com suas próprias credenciais e terá os mesmos poderes.'
+                : 'Somente a Direção Geral possui permissão para visualizar ou alterar senhas de outros integrantes, promover a Diretor e excluir acessos.'}
             </p>
           </div>
         </div>
@@ -344,10 +508,16 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
         >
           <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-amber-400" />
+              {isNewDirectorMode ? (
+                <Crown className="w-4 h-4 text-amber-400" />
+              ) : (
+                <UserPlus className="w-4 h-4 text-amber-400" />
+              )}
               <h2 className="text-sm font-bold">
                 {editingAdminId
                   ? 'Editar Acesso Administrativo'
+                  : isNewDirectorMode
+                  ? 'Cadastrar Novo(a) Diretor(a)'
                   : 'Novo Acesso Administrativo'}
               </h2>
             </div>
@@ -547,12 +717,16 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             <tbody className="divide-y divide-slate-100 text-xs">
               {filteredAdmins.map((member) => {
                 const isSelf = member.id === currentUser.id;
+                const memberIsDirector = isGeneralDirector(member);
                 const canViewPassword = isMainDirector || isSelf;
                 const canEditMember = isMainDirector || isSelf;
+                const remainingDirectorsIfDeleted = adminUsers.filter(
+                  (u) => u.id !== member.id && isGeneralDirector(u)
+                ).length;
                 const canDelete =
                   isMainDirector &&
                   !isSelf &&
-                  member.id !== 'user-diretora' &&
+                  remainingDirectorsIfDeleted >= 1 &&
                   adminUsers.length > 1;
                 const isPasswordVisible =
                   canViewPassword && Boolean(revealedPasswords[member.id]);
@@ -575,6 +749,12 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                             <span className="font-bold text-slate-900">
                               {member.name}
                             </span>
+                            {memberIsDirector && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 text-amber-300 border border-slate-700">
+                                <Crown className="w-2.5 h-2.5" />
+                                Diretor(a)
+                              </span>
+                            )}
                             {isSelf && (
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">
                                 <UserCheck className="w-3 h-3" />
@@ -623,7 +803,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                         ) : (
                           <span
                             className="p-1.5 text-slate-300"
-                            title="Senha protegida — apenas a Direção Geral (Ana Paula) pode visualizar"
+                            title="Senha protegida — apenas a Direção Geral pode visualizar"
                           >
                             <Lock className="w-3.5 h-3.5" />
                           </span>
@@ -633,6 +813,18 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {isMainDirector && !memberIsDirector && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPromoteModal(member)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold rounded-lg border text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 transition-colors cursor-pointer"
+                            title="Promover este integrante para Diretor(a)"
+                          >
+                            <Crown className="w-3 h-3" />
+                            <span>Tornar Diretor</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           disabled={!canEditMember}
@@ -645,7 +837,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                           title={
                             canEditMember
                               ? 'Editar dados e senha'
-                              : 'Somente a Direção Geral (Ana Paula) pode editar dados e senhas de outros membros'
+                              : 'Somente a Direção Geral pode editar dados e senhas de outros membros'
                           }
                         >
                           <Edit className="w-3.5 h-3.5" />
@@ -663,13 +855,11 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                           }`}
                           title={
                             !isMainDirector
-                              ? 'Somente a Direção Geral (Ana Paula) pode excluir membros'
+                              ? 'Somente a Direção Geral pode excluir membros'
                               : isSelf
                               ? 'Você não pode excluir o próprio usuário conectado'
-                              : member.id === 'user-diretora'
-                              ? 'A conta principal da Direção Geral não pode ser excluída'
-                              : adminUsers.length <= 1
-                              ? 'Deve existir ao menos um administrador'
+                              : remainingDirectorsIfDeleted < 1
+                              ? `Cadastre ou promova outro Diretor antes de remover este acesso (diretores ativos: ${activeDirectorCount})`
                               : 'Excluir acesso'
                           }
                         >
@@ -692,6 +882,163 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Promote Any User / Teacher to Director Modal */}
+      {showPromoteModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div
+            className="relative bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Crown className="w-5 h-5 text-amber-400" />
+                <div>
+                  <h3 className="text-sm font-bold">
+                    Promover Professor ou Integrante a Diretor(a)
+                  </h3>
+                  <p className="text-[11px] text-slate-300">
+                    Eleição escolar: altere o perfil de qualquer usuário para Diretor(a)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPromoteModal(false)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmPromote} className="p-6 space-y-4">
+              {promoteError && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2.5 rounded-xl text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{promoteError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Filtrar usuário (Professor ou Equipe Admin)
+                </label>
+                <div className="relative mb-2">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Buscar por nome, e-mail ou matéria..."
+                    value={promoteSearch}
+                    onChange={(e) => setPromoteSearch(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Selecionar Pessoa *
+                </label>
+                <select
+                  id="select-promote-user"
+                  value={promoteSelectedUserId}
+                  onChange={(e) => handleSelectPromoteUser(e.target.value)}
+                  required
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-semibold focus:bg-white focus:ring-2 focus:ring-slate-900"
+                >
+                  <option value="">-- Selecione quem será promovido(a) a Diretor(a) --</option>
+                  {filteredPromotableUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} — {u.role === 'professor' ? `Professor(a) (${u.subject || 'Docente'})` : u.position || 'Equipe Admin'} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Cargo na Direção *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={promotePosition}
+                  onChange={(e) => setPromotePosition(e.target.value)}
+                  placeholder="Ex: Direção Geral"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-semibold focus:bg-white focus:ring-2 focus:ring-slate-900"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {DIRECTOR_POSITION_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setPromotePosition(opt)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        promotePosition === opt
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    E-mail de Acesso *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={promoteEmail}
+                    onChange={(e) => setPromoteEmail(e.target.value)}
+                    placeholder="email@escola.pr.gov.br"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Senha de Acesso *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={promotePassword}
+                    onChange={(e) => setPromotePassword(e.target.value)}
+                    placeholder="Senha para acesso administrativo"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-mono focus:bg-white focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-950">
+                Ao confirmar, esta pessoa passará a ter perfil de <strong>Diretor(a)</strong> com acesso completo na aba <strong>Acesso Administrativo</strong>, mantendo seu histórico e permitindo que o diretor anterior saia sem perder o controle do sistema.
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowPromoteModal(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-300 rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  id="btn-confirm-promote-director"
+                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl shadow-xs cursor-pointer"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Confirmar Promoção a Diretor(a)</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation */}
       <ConfirmDialog

@@ -8,6 +8,7 @@ import {
   SchoolClass,
   SchoolSubject,
   ConceptRating,
+  CopiedReportAnswers,
 } from '../types';
 import {
   AVAILABLE_CLASSES,
@@ -18,11 +19,16 @@ import {
   EVALUATION_DIMENSIONS,
 } from '../data/initialData';
 import {
+  canPasteCopiedAnswers,
+  cloneReportResponses,
   getTeacherClasses,
   getTeacherSubjects,
   getTeacherSubjectsForClass,
+  hasReportContent,
   isSameClassGroup,
   isUnassignedReportComponent,
+  normalizeTeacherText,
+  teachesMultipleSubjectsInClass,
 } from '../utils/teacherUtils';
 import {
   Save,
@@ -39,6 +45,9 @@ import {
   Lock,
   Star,
   Users,
+  Copy,
+  ClipboardPaste,
+  Check,
 } from 'lucide-react';
 
 interface ReportFormProps {
@@ -47,6 +56,11 @@ interface ReportFormProps {
   sections: QuestionSection[];
   existingReport?: PreCouncilReport | null;
   editingReport?: PreCouncilReport | null;
+  allReports?: PreCouncilReport[];
+  copiedAnswers?: CopiedReportAnswers | null;
+  onCopyAnswers?: (copied: CopiedReportAnswers) => void;
+  autoPasteSource?: CopiedReportAnswers | null;
+  onAutoPasteApplied?: () => void;
   students?: Student[];
   classes?: SchoolClass[];
   subjects?: SchoolSubject[];
@@ -61,6 +75,11 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   sections,
   existingReport,
   editingReport,
+  allReports = [],
+  copiedAnswers = null,
+  onCopyAnswers,
+  autoPasteSource = null,
+  onAutoPasteApplied,
   students = [],
   classes = [],
   subjects = [],
@@ -122,7 +141,15 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   >(activeReport?.studentRatings || {});
 
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [pasteFeedbackMsg, setPasteFeedbackMsg] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [selectedSourceReportId, setSelectedSourceReportId] = useState<string>('');
+  const [pendingPasteOverwrite, setPendingPasteOverwrite] = useState<{
+    sourceLabel: string;
+    answers: Record<string, string>;
+    dimensionRatings: Record<string, ConceptRating>;
+    studentRatings: Record<string, { rating?: ConceptRating; notes?: string }>;
+  } | null>(null);
 
   useEffect(() => {
     if (activeReport) {
@@ -138,10 +165,87 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     }
   }, [activeReport]);
 
+  useEffect(() => {
+    if (!autoPasteSource) return;
+    const targetClass = activeReport?.classGroup || classGroup;
+    const targetComp =
+      activeReport && !isUnassignedReportComponent(activeReport.component, allSchoolSubjectNames)
+        ? activeReport.component
+        : component;
+
+    if (
+      canPasteCopiedAnswers(
+        currentUser,
+        autoPasteSource,
+        targetClass,
+        targetComp,
+        allSchoolSubjectNames
+      )
+    ) {
+      const cloned = cloneReportResponses(autoPasteSource);
+      setAnswers(cloned.answers);
+      setDimensionRatings(cloned.dimensionRatings);
+      setStudentRatings(cloned.studentRatings);
+      setPasteFeedbackMsg(
+        `Respostas de "${autoPasteSource.component}" (${autoPasteSource.classGroup}) coladas! Ajuste apenas o que for diferente nesta matéria e salve ou envie.`
+      );
+      onAutoPasteApplied?.();
+    }
+  }, [autoPasteSource]);
+
   const classSpecificSubjects =
     currentUser.role === 'professor'
       ? getTeacherSubjectsForClass(currentUser, classGroup)
       : teacherSubjects;
+
+  const hasMultipleSubjectsInClass =
+    currentUser.role === 'professor' &&
+    teachesMultipleSubjectsInClass(currentUser, classGroup);
+
+  const currentFormHasContent = hasReportContent({
+    answers,
+    dimensionRatings,
+    studentRatings,
+  });
+
+  const canCopyCurrentForm =
+    Boolean(onCopyAnswers) &&
+    hasMultipleSubjectsInClass &&
+    currentFormHasContent &&
+    !isUnassignedReportComponent(component, allSchoolSubjectNames);
+
+  const isCurrentCopiedSource =
+    Boolean(activeReport?.id) && copiedAnswers?.sourceReportId === activeReport?.id;
+
+  const sameClassOtherSubjectReports = hasMultipleSubjectsInClass
+    ? allReports
+        .filter((r) => {
+          if (r.teacherId !== currentUser.id) return false;
+          if (activeReport?.id && r.id === activeReport.id) return false;
+          if (!isSameClassGroup(r.classGroup, classGroup)) return false;
+          if (isUnassignedReportComponent(r.component, allSchoolSubjectNames)) return false;
+          if (!hasReportContent(r)) return false;
+          if (
+            !isUnassignedReportComponent(component, allSchoolSubjectNames) &&
+            normalizeTeacherText(r.component) === normalizeTeacherText(component)
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    : [];
+
+  useEffect(() => {
+    if (
+      sameClassOtherSubjectReports.length > 0 &&
+      !sameClassOtherSubjectReports.some((r) => r.id === selectedSourceReportId)
+    ) {
+      setSelectedSourceReportId(sameClassOtherSubjectReports[0].id);
+    } else if (sameClassOtherSubjectReports.length === 0 && selectedSourceReportId) {
+      setSelectedSourceReportId('');
+    }
+  }, [sameClassOtherSubjectReports, selectedSourceReportId]);
 
   // Students of current classGroup (normalized for ° vs º, spacing, casing differences) sorted by rollNumber/name
   const currentClassStudents = students
@@ -188,6 +292,90 @@ export const ReportForm: React.FC<ReportFormProps> = ({
         notes: notes !== undefined ? notes : prev[stdId]?.notes,
       },
     }));
+  };
+
+  const handleCopyCurrentForm = () => {
+    if (!onCopyAnswers || !canCopyCurrentForm) return;
+    const cloned = cloneReportResponses({
+      answers,
+      dimensionRatings,
+      studentRatings,
+    });
+    onCopyAnswers({
+      sourceReportId: activeReport?.id || `draft-${Date.now()}`,
+      teacherId: currentUser.id,
+      classGroup,
+      component,
+      bimester,
+      answers: cloned.answers,
+      dimensionRatings: cloned.dimensionRatings,
+      studentRatings: cloned.studentRatings,
+      copiedAt: new Date().toISOString(),
+    });
+    setPasteFeedbackMsg(
+      `Respostas de "${component}" (${classGroup}) copiadas! Agora abra a ficha de outra matéria desta turma para colar.`
+    );
+    setTimeout(() => setPasteFeedbackMsg(null), 5000);
+  };
+
+  const applyPastedResponses = (
+    sourceLabel: string,
+    cloned: ReturnType<typeof cloneReportResponses>
+  ) => {
+    setAnswers(cloned.answers);
+    setDimensionRatings(cloned.dimensionRatings);
+    setStudentRatings(cloned.studentRatings);
+    setPendingPasteOverwrite(null);
+    setPasteFeedbackMsg(
+      `Respostas copiadas de "${sourceLabel}" coladas com sucesso! Revise e ajuste apenas o que for diferente em ${component}.`
+    );
+  };
+
+  const handleRequestPasteFromCopied = () => {
+    if (
+      !copiedAnswers ||
+      !canPasteCopiedAnswers(
+        currentUser,
+        copiedAnswers,
+        classGroup,
+        component,
+        allSchoolSubjectNames
+      )
+    ) {
+      return;
+    }
+    const cloned = cloneReportResponses(copiedAnswers);
+    if (currentFormHasContent) {
+      setPendingPasteOverwrite({
+        sourceLabel: copiedAnswers.component,
+        ...cloned,
+      });
+    } else {
+      applyPastedResponses(copiedAnswers.component, cloned);
+    }
+  };
+
+  const handleRequestPasteFromReport = () => {
+    const sourceReport = sameClassOtherSubjectReports.find(
+      (r) => r.id === selectedSourceReportId
+    );
+    if (!sourceReport) return;
+    if (
+      isUnassignedReportComponent(component, allSchoolSubjectNames) ||
+      normalizeTeacherText(sourceReport.component) === normalizeTeacherText(component)
+    ) {
+      return;
+    }
+    const cloned = cloneReportResponses(sourceReport);
+    const label = `${sourceReport.component} (${sourceReport.bimester})`;
+    if (currentFormHasContent) {
+      setPendingPasteOverwrite({
+        sourceLabel: label,
+        ...cloned,
+      });
+    } else {
+      applyPastedResponses(label, cloned);
+    }
   };
 
   const handleQuickDraftSave = () => {
@@ -494,6 +682,179 @@ export const ReportForm: React.FC<ReportFormProps> = ({
               />
             </div>
           </div>
+
+          {/* Copy / Paste Responses across different subjects of the same class */}
+          {hasMultipleSubjectsInClass && (
+            <div className="mt-4 pt-3 border-t border-stone-200/80 text-left space-y-2.5">
+              <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 flex flex-col gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-stone-900">
+                      Reaproveitar Respostas da Turma ({classGroup})
+                    </p>
+                    <p className="text-[11px] text-stone-600">
+                      Disponível porque você leciona mais de uma matéria nesta turma. Copie e cole as respostas entre matérias diferentes e edite apenas o necessário.
+                    </p>
+                  </div>
+
+                  {onCopyAnswers && (
+                    <button
+                      type="button"
+                      id="btn-copy-form-answers"
+                      onClick={handleCopyCurrentForm}
+                      disabled={!canCopyCurrentForm}
+                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors shrink-0 ${
+                        canCopyCurrentForm
+                          ? isCurrentCopiedSource
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300 cursor-pointer'
+                            : 'bg-white hover:bg-stone-50 text-stone-800 border-stone-300 cursor-pointer'
+                          : 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed'
+                      }`}
+                      title={
+                        canCopyCurrentForm
+                          ? 'Copiar respostas desta ficha para colar em outra matéria desta turma'
+                          : 'Selecione a matéria e preencha ao menos uma resposta para copiar'
+                      }
+                    >
+                      {isCurrentCopiedSource ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Respostas Copiadas</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-amber-700" />
+                          <span>Copiar Respostas desta Ficha</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {/* Option A: Paste from Clipboard (copiedAnswers) */}
+                {copiedAnswers &&
+                  copiedAnswers.teacherId === currentUser.id &&
+                  isSameClassGroup(copiedAnswers.classGroup, classGroup) && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-amber-200 rounded-lg px-3 py-2">
+                      {canPasteCopiedAnswers(
+                        currentUser,
+                        copiedAnswers,
+                        classGroup,
+                        component,
+                        allSchoolSubjectNames
+                      ) ? (
+                        <>
+                          <span className="text-xs text-stone-700">
+                            Na área de transferência: respostas de{' '}
+                            <strong className="text-stone-900">{copiedAnswers.component}</strong> ({copiedAnswers.bimester})
+                          </span>
+                          <button
+                            type="button"
+                            id="btn-paste-copied-answers"
+                            onClick={handleRequestPasteFromCopied}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shrink-0"
+                          >
+                            <ClipboardPaste className="w-3.5 h-3.5" />
+                            <span>Colar Respostas de {copiedAnswers.component}</span>
+                          </button>
+                        </>
+                      ) : isUnassignedReportComponent(component, allSchoolSubjectNames) ? (
+                        <span className="text-[11px] text-amber-900">
+                          Você copiou respostas de <strong>{copiedAnswers.component}</strong>. Selecione uma matéria diferente acima para liberar o botão Colar.
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-stone-600">
+                          As respostas copiadas são da mesma matéria (<strong>{copiedAnswers.component}</strong>). A colagem só é permitida em outra matéria desta turma.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                {/* Option B: Direct Copy & Paste from any other filled report of this class */}
+                {sameClassOtherSubjectReports.length > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white border border-stone-200 rounded-lg px-3 py-2">
+                    <label
+                      htmlFor="select-paste-source-report"
+                      className="text-[11px] font-semibold text-stone-700 shrink-0"
+                    >
+                      Copiar direto de outra ficha desta turma:
+                    </label>
+                    <select
+                      id="select-paste-source-report"
+                      value={selectedSourceReportId}
+                      onChange={(e) => setSelectedSourceReportId(e.target.value)}
+                      className="flex-1 bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs text-stone-900 font-medium focus:bg-white focus:ring-2 focus:ring-amber-500"
+                    >
+                      {sameClassOtherSubjectReports.map((rep) => (
+                        <option key={rep.id} value={rep.id}>
+                          {rep.component} — {rep.bimester} (
+                          {rep.status === 'rascunho' ? 'Rascunho' : 'Enviada'})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      id="btn-paste-from-class-report"
+                      disabled={isUnassignedReportComponent(component, allSchoolSubjectNames)}
+                      onClick={handleRequestPasteFromReport}
+                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 ${
+                        isUnassignedReportComponent(component, allSchoolSubjectNames)
+                          ? 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                          : 'bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer'
+                      }`}
+                      title={
+                        isUnassignedReportComponent(component, allSchoolSubjectNames)
+                          ? 'Selecione a matéria desta ficha antes de colar'
+                          : 'Colar respostas da ficha selecionada'
+                      }
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5" />
+                      <span>Colar Respostas</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Overwrite confirmation */}
+                {pendingPasteOverwrite && (
+                  <div className="bg-amber-100/80 border border-amber-300 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950">
+                    <span>
+                      Esta ficha já tem respostas preenchidas. Substituir pelas respostas de{' '}
+                      <strong>{pendingPasteOverwrite.sourceLabel}</strong>?
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPendingPasteOverwrite(null)}
+                        className="px-3 py-1.5 bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 rounded-lg font-semibold cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyPastedResponses(pendingPasteOverwrite.sourceLabel, {
+                            answers: pendingPasteOverwrite.answers,
+                            dimensionRatings: pendingPasteOverwrite.dimensionRatings,
+                            studentRatings: pendingPasteOverwrite.studentRatings,
+                          })
+                        }
+                        className="px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-bold cursor-pointer"
+                      >
+                        Confirmar e Colar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {pasteFeedbackMsg && (
+                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-2 rounded-lg text-xs flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{pasteFeedbackMsg}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Dynamic Sections and Questions */}

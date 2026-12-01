@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   AppTheme,
+  CopiedReportAnswers,
   User,
   Question,
   QuestionSection,
@@ -130,6 +131,10 @@ export default function App() {
 
   // Selected report for editing (draft)
   const [editingReport, setEditingReport] = useState<PreCouncilReport | null>(null);
+
+  // Copied form answers clipboard (for teachers with same class in different subjects)
+  const [copiedAnswers, setCopiedAnswers] = useState<CopiedReportAnswers | null>(null);
+  const [autoPasteSource, setAutoPasteSource] = useState<CopiedReportAnswers | null>(null);
 
   // Initial filter for student management tab
   const [studentInitialFilter, setStudentInitialFilter] = useState<string>('all');
@@ -287,7 +292,16 @@ export default function App() {
     persistCurrentUser(null);
     setEditingReport(null);
     setViewingReport(null);
+    setCopiedAnswers(null);
+    setAutoPasteSource(null);
     showToast('Você saiu com segurança. Faça login para acessar novamente.');
+  };
+
+  const handleCopyReportAnswers = (copied: CopiedReportAnswers) => {
+    setCopiedAnswers(copied);
+    showToast(
+      `Respostas de "${copied.classGroup}" (${copied.component}) copiadas! Abra a ficha de outra matéria desta turma para colar.`
+    );
   };
 
   // Save or submit report (Syncs instantly to Firestore)
@@ -502,6 +516,11 @@ export default function App() {
 
   // Administrative Team CRUD actions
   const handleAddAdminUser = async (newAdmin: User) => {
+    if (!isGeneralDirector(currentUser)) {
+      showToast('Somente a Direção Geral pode cadastrar novos membros ou diretores.');
+      return;
+    }
+
     setUsers((prev) => {
       const updated = [...prev, newAdmin];
       saveStoredUsers(updated);
@@ -514,7 +533,7 @@ export default function App() {
   const handleUpdateAdminUser = async (updatedAdmin: User) => {
     if (!isGeneralDirector(currentUser) && updatedAdmin.id !== currentUser?.id) {
       showToast(
-        'Somente a Direção Geral (Ana Paula) pode editar dados e senhas de outros integrantes.'
+        'Somente a Direção Geral pode editar dados e senhas de outros integrantes.'
       );
       return;
     }
@@ -534,12 +553,25 @@ export default function App() {
 
   const handleDeleteAdminUser = async (adminId: string) => {
     if (!isGeneralDirector(currentUser)) {
-      showToast('Somente a Direção Geral (Ana Paula) pode excluir membros da equipe.');
+      showToast('Somente a Direção Geral pode excluir membros da equipe.');
       return;
     }
-    if (adminId === currentUser?.id || adminId === 'user-diretora') {
-      showToast('Não é possível excluir a Direção Geral ou o usuário conectado.');
+    if (adminId === currentUser?.id) {
+      showToast('Não é possível excluir o usuário conectado no momento.');
       return;
+    }
+
+    const target = users.find((u) => u.id === adminId);
+    if (target && isGeneralDirector(target)) {
+      const remainingDirectors = users.filter(
+        (u) => u.id !== adminId && isGeneralDirector(u)
+      ).length;
+      if (remainingDirectors < 1) {
+        showToast(
+          'Cadastre ou promova outro Diretor antes de excluir o único acesso da Direção Geral.'
+        );
+        return;
+      }
     }
 
     setUsers((prev) => {
@@ -549,6 +581,27 @@ export default function App() {
     });
     await deleteUserDoc(adminId);
     showToast('Acesso administrativo removido com sucesso.');
+  };
+
+  const handlePromoteUserToDirector = async (promotedUser: User) => {
+    if (!isGeneralDirector(currentUser)) {
+      showToast('Somente a Direção Geral pode promover usuários ou professores a Diretor.');
+      return;
+    }
+
+    setUsers((prev) => {
+      const updated = prev.map((u) => (u.id === promotedUser.id ? promotedUser : u));
+      saveStoredUsers(updated);
+      return updated;
+    });
+    if (currentUser?.id === promotedUser.id) {
+      setCurrentUserState(promotedUser);
+      persistCurrentUser(promotedUser);
+    }
+    await saveUserDoc(promotedUser);
+    showToast(
+      `${promotedUser.name} agora possui perfil de Diretor(a) (${promotedUser.position || 'Direção Geral'})!`
+    );
   };
 
   // Question management actions
@@ -978,6 +1031,7 @@ export default function App() {
             {activeTab === 'teachers' && (
               <TeacherManagement
                 teachers={onlyTeachers}
+                allUsers={users}
                 classes={classes}
                 subjects={subjects}
                 onAddTeacher={handleAddTeacher}
@@ -985,6 +1039,8 @@ export default function App() {
                 onUpdateTeacher={handleUpdateTeacher}
                 onDeleteTeacher={handleDeleteTeacher}
                 onAddSubject={handleAddSubject}
+                canPromoteToDirector={isGeneralDirector(currentUser)}
+                onPromoteToDirector={handlePromoteUserToDirector}
               />
             )}
 
@@ -996,6 +1052,7 @@ export default function App() {
                 onAddAdminUser={handleAddAdminUser}
                 onUpdateAdminUser={handleUpdateAdminUser}
                 onDeleteAdminUser={handleDeleteAdminUser}
+                onPromoteUserToDirector={handlePromoteUserToDirector}
               />
             )}
 
@@ -1020,12 +1077,22 @@ export default function App() {
                 reports={reports}
                 classes={classes}
                 subjects={subjects}
+                copiedAnswers={copiedAnswers}
+                onCopyAnswers={handleCopyReportAnswers}
+                onPasteAndFillReport={(rep, copied) => {
+                  setEditingReport(rep);
+                  setAutoPasteSource(copied);
+                  setActiveTab('new-form');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onEditReport={(rep) => {
+                  setAutoPasteSource(null);
                   setEditingReport(rep);
                   setActiveTab('new-form');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 onFillReport={(rep) => {
+                  setAutoPasteSource(null);
                   setEditingReport(rep);
                   setActiveTab('new-form');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1040,6 +1107,7 @@ export default function App() {
                 }}
                 onDeleteReport={handleDeleteReport}
                 onStartNewReport={() => {
+                  setAutoPasteSource(null);
                   setEditingReport(null);
                   setActiveTab('new-form');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1057,10 +1125,16 @@ export default function App() {
                   students={students}
                   classes={classes}
                   subjects={subjects}
+                  allReports={reports}
+                  copiedAnswers={copiedAnswers}
+                  onCopyAnswers={handleCopyReportAnswers}
+                  autoPasteSource={autoPasteSource}
+                  onAutoPasteApplied={() => setAutoPasteSource(null)}
                   existingReport={editingReport}
                   editingReport={editingReport}
                   onSaveReport={handleSaveReport}
                   onCancel={() => {
+                    setAutoPasteSource(null);
                     setEditingReport(null);
                     setActiveTab('my-reports');
                   }}

@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { PreCouncilReport, SchoolClass, SchoolSubject, User } from '../types';
+import {
+  CopiedReportAnswers,
+  PreCouncilReport,
+  SchoolClass,
+  SchoolSubject,
+  User,
+} from '../types';
 import {
   AVAILABLE_SUBJECTS,
   REPORT_TITLE,
@@ -7,12 +13,16 @@ import {
   SCHOOL_SUBTITLE,
 } from '../data/initialData';
 import {
+  canPasteCopiedAnswers,
+  cloneReportResponses,
   getTeacherClasses,
   getTeacherSubjects,
   getTeacherSubjectsForClass,
+  hasReportContent,
   isSameClassGroup,
   isUnassignedReportComponent,
   normalizeTeacherText,
+  teachesMultipleSubjectsInClass,
 } from '../utils/teacherUtils';
 import {
   Eye,
@@ -25,8 +35,11 @@ import {
   ShieldCheck,
   AlertCircle,
   Lock,
-  PlusCircle,
   UserCog,
+  PlusCircle,
+  Copy,
+  Check,
+  ClipboardPaste,
 } from 'lucide-react';
 
 interface TeacherReportListProps {
@@ -34,6 +47,12 @@ interface TeacherReportListProps {
   reports: PreCouncilReport[];
   classes?: SchoolClass[];
   subjects?: SchoolSubject[];
+  copiedAnswers?: CopiedReportAnswers | null;
+  onCopyAnswers?: (copied: CopiedReportAnswers) => void;
+  onPasteAndFillReport?: (
+    report: PreCouncilReport,
+    copied: CopiedReportAnswers
+  ) => void;
   onOpenReport: (report: PreCouncilReport) => void;
   onEditReport?: (report: PreCouncilReport) => void;
   onFillReport?: (report: PreCouncilReport) => void;
@@ -47,6 +66,9 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
   currentUser,
   reports,
   subjects = [],
+  copiedAnswers = null,
+  onCopyAnswers,
+  onPasteAndFillReport,
   onOpenReport,
   onEditReport,
   onFillReport,
@@ -155,6 +177,50 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
       handleEdit(reportWithSubject);
     } else {
       onOpenReport(reportWithSubject);
+    }
+  };
+
+  const handleCopyReport = (report: PreCouncilReport, resolvedComponent: string) => {
+    if (!onCopyAnswers) return;
+    const cloned = cloneReportResponses(report);
+    onCopyAnswers({
+      sourceReportId: report.id,
+      teacherId: currentUser.id,
+      classGroup: report.classGroup,
+      component: resolvedComponent,
+      bimester: report.bimester,
+      answers: cloned.answers,
+      dimensionRatings: cloned.dimensionRatings,
+      studentRatings: cloned.studentRatings,
+      copiedAt: new Date().toISOString(),
+    });
+  };
+
+  const handlePasteAndOpenPending = (report: PreCouncilReport) => {
+    if (!copiedAnswers) return;
+    const chosenSubject = getInitialCardSubject(report);
+    const classSubjects = getTeacherSubjectsForClass(currentUser, report.classGroup);
+    const hasMultipleSubjects = classSubjects.length > 1;
+    const isUnassigned = isUnassignedReportComponent(
+      chosenSubject,
+      allSchoolSubjectNames
+    );
+
+    if ((hasMultipleSubjects || isUnassigned) && !chosenSubject) {
+      setSubjectErrorReportId(report.id);
+      return;
+    }
+
+    setSubjectErrorReportId(null);
+    const reportWithSubject: PreCouncilReport = {
+      ...report,
+      component: chosenSubject || report.component,
+    };
+
+    if (onPasteAndFillReport) {
+      onPasteAndFillReport(reportWithSubject, copiedAnswers);
+    } else if (handleEdit) {
+      handleEdit(reportWithSubject);
     }
   };
 
@@ -345,6 +411,40 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
                 ])
               );
 
+              const hasMultipleSubjectsInClass = teachesMultipleSubjectsInClass(
+                currentUser,
+                report.classGroup
+              );
+              const resolvedDraftComponent = !isUnassignedReportComponent(
+                cardSubject || report.component,
+                allSchoolSubjectNames
+              )
+                ? cardSubject || report.component
+                : '';
+              const canCopyThisDraft =
+                onCopyAnswers &&
+                hasMultipleSubjectsInClass &&
+                isDraft &&
+                hasReportContent(report) &&
+                resolvedDraftComponent !== '';
+              const isCopiedSource = copiedAnswers?.sourceReportId === report.id;
+              const canQuickPasteHere =
+                Boolean(copiedAnswers) &&
+                hasMultipleSubjectsInClass &&
+                canPasteCopiedAnswers(
+                  currentUser,
+                  copiedAnswers,
+                  report.classGroup,
+                  cardSubject || '',
+                  allSchoolSubjectNames
+                );
+              const hasCopiedForSameClassNeedingSubject =
+                Boolean(copiedAnswers) &&
+                hasMultipleSubjectsInClass &&
+                copiedAnswers?.teacherId === currentUser.id &&
+                isSameClassGroup(copiedAnswers?.classGroup, report.classGroup) &&
+                !cardSubject;
+
               return (
                 <div
                   key={report.id}
@@ -430,10 +530,16 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
                         </span>
                       </div>
                     </div>
+
+                    {hasCopiedForSameClassNeedingSubject && copiedAnswers && (
+                      <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 mb-2">
+                        Respostas de <strong>{copiedAnswers.component}</strong> copiadas. Selecione outra matéria acima para colar.
+                      </p>
+                    )}
                   </div>
 
                   {/* Primary Call to Action */}
-                  <div className="pt-3 border-t border-stone-100 mt-2">
+                  <div className="pt-3 border-t border-stone-100 mt-2 space-y-2">
                     <button
                       type="button"
                       onClick={() => handleOpenPendingReport(report)}
@@ -444,6 +550,43 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
                         {isDraft ? 'Continuar Preenchimento da Ficha' : 'Preencher Ficha Agora'}
                       </span>
                     </button>
+
+                    {canQuickPasteHere && copiedAnswers && (
+                      <button
+                        type="button"
+                        onClick={() => handlePasteAndOpenPending(report)}
+                        className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                        title={`Colar respostas copiadas de ${copiedAnswers.component} e abrir para revisar`}
+                      >
+                        <ClipboardPaste className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <span>Colar Respostas de {copiedAnswers.component}</span>
+                      </button>
+                    )}
+
+                    {canCopyThisDraft && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyReport(report, resolvedDraftComponent)}
+                        className={`w-full flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
+                          isCopiedSource
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-200'
+                        }`}
+                        title="Copiar respostas deste rascunho para colar em outra matéria desta turma"
+                      >
+                        {isCopiedSource ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Respostas Copiadas ({resolvedDraftComponent})</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-stone-600" />
+                            <span>Copiar Respostas desta Ficha</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -494,6 +637,13 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
                 (sub) =>
                   !existingSubjectsForClassBimester.has(normalizeTeacherText(sub))
               );
+
+              const canCopySubmitted =
+                Boolean(onCopyAnswers) &&
+                teachesMultipleSubjectsInClass(currentUser, report.classGroup) &&
+                hasReportContent(report) &&
+                !isUnassignedReportComponent(report.component, allSchoolSubjectNames);
+              const isCopiedSource = copiedAnswers?.sourceReportId === report.id;
 
               return (
                 <div
@@ -546,7 +696,7 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
 
                   {/* Actions */}
                   <div className="pt-3 border-t border-stone-100 mt-2 space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onOpenReport(report)}
@@ -557,15 +707,42 @@ export const TeacherReportList: React.FC<TeacherReportListProps> = ({
                         <span>Visualizar Ficha</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => (handlePrint ? handlePrint(report) : onOpenReport(report))}
-                        className="flex items-center gap-1 px-3 py-1.5 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                        title="Imprimir / Exportar PDF"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>Imprimir</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {canCopySubmitted && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyReport(report, report.component)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                              isCopiedSource
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
+                            }`}
+                            title="Copiar respostas desta ficha para colar em outra matéria desta turma"
+                          >
+                            {isCopiedSource ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                <span>Copiado</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-amber-700" />
+                                <span>Copiar Respostas</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => (handlePrint ? handlePrint(report) : onOpenReport(report))}
+                          className="flex items-center gap-1 px-3 py-1.5 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                          title="Imprimir / Exportar PDF"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Imprimir</span>
+                        </button>
+                      </div>
                     </div>
 
                     {remainingSubjects.length > 0 && handleEdit && (

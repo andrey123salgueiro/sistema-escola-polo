@@ -24,12 +24,14 @@ import {
   Check,
   X,
   PlusCircle,
+  Crown,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { getTeacherSubjects } from '../utils/teacherUtils';
 
 interface TeacherManagementProps {
   teachers: User[];
+  allUsers?: User[];
   classes?: SchoolClass[];
   subjects?: SchoolSubject[];
   onAddTeacher: (newTeacher: User) => void;
@@ -37,6 +39,8 @@ interface TeacherManagementProps {
   onUpdateTeacher: (teacher: User) => void;
   onDeleteTeacher: (teacherId: string) => void;
   onAddSubject?: (newSubject: SchoolSubject) => void;
+  canPromoteToDirector?: boolean;
+  onPromoteToDirector?: (promotedUser: User) => Promise<void> | void;
 }
 
 interface ImportedTeacherPreview {
@@ -140,6 +144,7 @@ function matchSubjectName(
 
 export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   teachers,
+  allUsers,
   classes,
   subjects,
   onAddTeacher,
@@ -147,6 +152,8 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   onUpdateTeacher,
   onDeleteTeacher,
   onAddSubject,
+  canPromoteToDirector = false,
+  onPromoteToDirector,
 }) => {
   const availableClassNames =
     classes && classes.length > 0 ? classes.map((c) => c.name) : AVAILABLE_CLASSES;
@@ -176,6 +183,11 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   const [filterSubject, setFilterSubject] = useState('all');
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [teacherToDelete, setTeacherToDelete] = useState<User | null>(null);
+  const [teacherToPromote, setTeacherToPromote] = useState<User | null>(null);
+  const [promotePosition, setPromotePosition] = useState('Direção Geral');
+  const [promoteEmail, setPromoteEmail] = useState('');
+  const [promotePassword, setPromotePassword] = useState('');
+  const [promoteError, setPromoteError] = useState<string | null>(null);
 
   // Excel Import states
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -222,6 +234,73 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     setEditingTeacherId(teacher.id);
     setShowForm(true);
     scrollToForm();
+  };
+
+  const handleOpenPromote = (teacher: User) => {
+    setTeacherToPromote(teacher);
+    setPromotePosition('Direção Geral');
+    setPromoteEmail(teacher.email || generateInstitutionEmail(teacher.name));
+    setPromotePassword(teacher.password || '123');
+    setPromoteError(null);
+  };
+
+  const handleConfirmPromote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!teacherToPromote || !onPromoteToDirector) return;
+    setPromoteError(null);
+
+    const cleanPos = promotePosition.trim() || 'Direção Geral';
+    const cleanEmail = (
+      promoteEmail.trim() ||
+      teacherToPromote.email ||
+      generateInstitutionEmail(teacherToPromote.name)
+    ).toLowerCase();
+    const cleanPass = promotePassword.trim() || teacherToPromote.password || '123';
+
+    if (!cleanEmail.includes('@')) {
+      setPromoteError('Informe um e-mail válido para acesso.');
+      return;
+    }
+
+    if (cleanPass.length < 3) {
+      setPromoteError('A senha de acesso deve ter pelo menos 3 caracteres.');
+      return;
+    }
+
+    const usersPool = allUsers && allUsers.length > 0 ? allUsers : teachers;
+    const duplicateEmail = usersPool.some(
+      (u) =>
+        u.id !== teacherToPromote.id &&
+        normalizeText(u.email || '') === normalizeText(cleanEmail)
+    );
+    if (duplicateEmail) {
+      setPromoteError('Este e-mail já está em uso por outro cadastro.');
+      return;
+    }
+
+    const normPos = normalizeText(cleanPos);
+    const finalPos =
+      normPos.includes('direcao') || normPos.includes('diretor')
+        ? cleanPos
+        : `Diretor(a) · ${cleanPos}`;
+
+    const localUsername = cleanEmail.split('@')[0] || normalizeText(teacherToPromote.name).replace(/\s+/g, '.');
+
+    const promotedUser: User = {
+      ...teacherToPromote,
+      role: 'diretora',
+      position: finalPos,
+      username: teacherToPromote.username || localUsername,
+      email: cleanEmail,
+      password: cleanPass,
+    };
+
+    await onPromoteToDirector(promotedUser);
+    setTeacherToPromote(null);
+    setFeedbackMsg(
+      `${promotedUser.name} foi promovido(a) para ${finalPos} e já pode acessar como Diretor(a)!`
+    );
+    setTimeout(() => setFeedbackMsg(null), 5000);
   };
 
   const handleToggleSubject = (sub: string) => {
@@ -1426,6 +1505,18 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 self-end sm:self-center">
+                {canPromoteToDirector && onPromoteToDirector && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPromote(teacher)}
+                    className="flex items-center gap-1 px-2.5 py-1.5 text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg text-xs font-semibold transition-colors"
+                    title="Promover este professor para Diretor(a) da escola"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Tornar Diretor</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => handleOpenEdit(teacher)}
                   className="flex items-center gap-1 px-2.5 py-1.5 text-stone-600 hover:text-stone-900 bg-stone-100 hover:bg-stone-200 rounded-lg text-xs font-semibold transition-colors"
@@ -1466,6 +1557,133 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         }}
         onCancel={() => setTeacherToDelete(null)}
       />
+
+      {/* Promote Teacher to Director Modal */}
+      {teacherToPromote && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs"
+          onClick={() => setTeacherToPromote(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-stone-200 shadow-2xl w-full max-w-md overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-amber-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-amber-800 rounded-lg">
+                  <Crown className="w-4 h-4 text-amber-300" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold">Promover Professor(a) a Diretor(a)</h3>
+                  <p className="text-[11px] text-amber-200">
+                    Eleição escolar / alteração de perfil para Direção
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeacherToPromote(null)}
+                className="p-1.5 text-amber-200 hover:text-white rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmPromote} className="p-5 space-y-4">
+              {promoteError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 font-medium flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{promoteError}</span>
+                </div>
+              )}
+
+              <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                  Docente selecionado(a)
+                </p>
+                <p className="text-sm font-bold text-stone-900 mt-0.5">
+                  {teacherToPromote.name}
+                </p>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Passará a ter acesso completo como Diretor(a) na aba Acesso Administrativo.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                  Cargo na Direção
+                </label>
+                <input
+                  type="text"
+                  value={promotePosition}
+                  onChange={(e) => setPromotePosition(e.target.value)}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 focus:bg-white focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  required
+                />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {['Direção Geral', 'Diretor(a)', 'Diretor(a) Auxiliar'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setPromotePosition(preset)}
+                      className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${
+                        promotePosition === preset
+                          ? 'bg-amber-900 text-white border-amber-900 font-semibold'
+                          : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                  E-mail de Acesso como Diretor(a)
+                </label>
+                <input
+                  type="email"
+                  value={promoteEmail}
+                  onChange={(e) => setPromoteEmail(e.target.value)}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 font-mono focus:bg-white focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                  Senha de Acesso
+                </label>
+                <input
+                  type="text"
+                  value={promotePassword}
+                  onChange={(e) => setPromotePassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 font-mono focus:bg-white focus:ring-2 focus:ring-amber-600 focus:border-amber-600"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setTeacherToPromote(null)}
+                  className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-xl transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Confirmar Promoção</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

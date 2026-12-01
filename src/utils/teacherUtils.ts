@@ -1,4 +1,4 @@
-import { User } from '../types';
+import { ConceptRating, CopiedReportAnswers, PreCouncilReport, User } from '../types';
 
 const PLACEHOLDER_SUBJECTS = new Set([
   'a definir pelo professor',
@@ -163,3 +163,73 @@ export function isUnassignedReportComponent(
 
   return false;
 }
+
+export function teachesMultipleSubjectsInClass(
+  user?: Pick<User, 'subject' | 'subjects' | 'classSubjects'> | null,
+  classGroup?: string | null
+): boolean {
+  return getTeacherSubjectsForClass(user, classGroup).length > 1;
+}
+
+export function hasReportContent(
+  report?: Partial<Pick<PreCouncilReport, 'answers' | 'dimensionRatings' | 'studentRatings'>> | null
+): boolean {
+  if (!report) return false;
+
+  const hasTextAnswers = Object.values(report.answers || {}).some(
+    (val) => typeof val === 'string' && val.trim().length > 0
+  );
+  if (hasTextAnswers) return true;
+
+  const hasDimensionRatings = Object.keys(report.dimensionRatings || {}).length > 0;
+  if (hasDimensionRatings) return true;
+
+  const hasStudentRatings = Object.values(report.studentRatings || {}).some(
+    (entry) => Boolean(entry?.rating) || Boolean(entry?.notes && entry.notes.trim().length > 0)
+  );
+  return hasStudentRatings;
+}
+
+export function cloneReportResponses(report: {
+  answers?: Record<string, string>;
+  dimensionRatings?: Record<string, ConceptRating>;
+  studentRatings?: Record<string, { rating?: ConceptRating; notes?: string }>;
+}): {
+  answers: Record<string, string>;
+  dimensionRatings: Record<string, ConceptRating>;
+  studentRatings: Record<string, { rating?: ConceptRating; notes?: string }>;
+} {
+  const clonedStudentRatings: Record<string, { rating?: ConceptRating; notes?: string }> = {};
+  for (const [stdId, entry] of Object.entries(report.studentRatings || {})) {
+    if (entry) {
+      clonedStudentRatings[stdId] = {
+        ...(entry.rating ? { rating: entry.rating } : {}),
+        ...(entry.notes !== undefined ? { notes: entry.notes } : {}),
+      };
+    }
+  }
+
+  return {
+    answers: { ...(report.answers || {}) },
+    dimensionRatings: { ...(report.dimensionRatings || {}) },
+    studentRatings: clonedStudentRatings,
+  };
+}
+
+export function canPasteCopiedAnswers(
+  user: Pick<User, 'id' | 'role' | 'subject' | 'subjects' | 'classSubjects'> | null | undefined,
+  copied: CopiedReportAnswers | null | undefined,
+  targetClassGroup: string,
+  targetComponent: string,
+  knownSubjects: string[] = []
+): boolean {
+  if (!user || user.role !== 'professor' || !copied) return false;
+  if (copied.teacherId !== user.id) return false;
+  if (!teachesMultipleSubjectsInClass(user, targetClassGroup)) return false;
+  if (!isSameClassGroup(copied.classGroup, targetClassGroup)) return false;
+  if (isUnassignedReportComponent(targetComponent, knownSubjects)) return false;
+  if (isUnassignedReportComponent(copied.component, knownSubjects)) return false;
+
+  return normalizeTeacherText(copied.component) !== normalizeTeacherText(targetComponent);
+}
+

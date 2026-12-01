@@ -91,3 +91,16 @@ export interface PreCouncilReport {
   pedagogaSignature: SignatureStatus;
   diretoraSignature: SignatureStatus;
 }
+
+export interface CopiedReportAnswers {
+  sourceReportId: string;
+  teacherId: string;
+  classGroup: string;
+  component: string;
+  bimester: string;
+  answers: Record<string, string>;
+  dimensionRatings: Record<string, ConceptRating>;
+  studentRatings: Record<string, { rating?: ConceptRating; notes?: string }>;
+  copiedAt: string;
+}
+

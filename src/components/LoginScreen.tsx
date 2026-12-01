@@ -400,7 +400,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     <span>Login individual por membro da equipe:</span>
                   </div>
                   <p className="text-[11px] text-slate-600 ml-5">
-                    Informe seu <strong>e-mail institucional completo</strong> (<span className="font-mono">@escola.pr.gov.br</span>) e sua <strong>senha pessoal</strong>.
+                    Informe seu <strong>e-mail cadastrado</strong> (<span className="font-mono">@escola.pr.gov.br</span> ou e-mail pessoal/Gmail) e sua <strong>senha</strong>.
                   </p>
                 </div>
 
@@ -408,7 +408,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   {/* Admin Email */}
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      E-mail Institucional
+                      E-mail Cadastrado
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -417,7 +417,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         required
                         autoComplete="email"
                         id="input-diretora-user"
-                        placeholder="seu.nome@escola.pr.gov.br"
+                        placeholder="seu.nome@escola.pr.gov.br ou Gmail"
                         value={diretoraInput}
                         onChange={(e) => setDiretoraInput(e.target.value)}
                         className="w-full pl-9 pr-3 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 focus:border-slate-900 transition-all font-mono font-medium"
