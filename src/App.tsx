@@ -74,6 +74,7 @@ import { ReportViewModal } from './components/ReportViewModal';
 import { AdminProfileModal } from './components/AdminProfileModal';
 import { TeacherProfileModal } from './components/TeacherProfileModal';
 import { ChristmasAtmosphere } from './components/ChristmasAtmosphere';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   AdminTeamManagement,
   isGeneralDirector,
@@ -115,6 +116,19 @@ export default function App() {
       localStorage.removeItem(LOGO_STORAGE_KEY);
     }
   };
+
+  // Sync browser page favicon with school logo
+  useEffect(() => {
+    const iconHref =
+      schoolLogoUrl && schoolLogoUrl !== DEFAULT_SCHOOL_LOGO_URL
+        ? schoolLogoUrl
+        : '/favicon.png';
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/png"]') ||
+      document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (iconLink) {
+      iconLink.href = iconHref;
+    }
+  }, [schoolLogoUrl]);
 
   // Contact Modal State
   const [isContactModalOpen, setIsContactModalOpen] = useState<boolean>(false);
@@ -1221,6 +1235,7 @@ export default function App() {
           onSaveProfile={handleUpdateTeacherProfile}
         />
       )}
+      <OfflineIndicator />
     </div>
   );
 }

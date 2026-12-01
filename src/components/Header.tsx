@@ -2,6 +2,7 @@ import React from 'react';
 import { AppTheme, User } from '../types';
 import { Logo } from './Logo';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   FileText,
   Users,
@@ -86,8 +87,9 @@ export const Header: React.FC<HeaderProps> = ({
               schoolLogoUrl={schoolLogoUrl}
             />
 
-            {/* Mobile Theme/User/Logout Quick Action */}
+            {/* Mobile Theme/Install/User/Logout Quick Action */}
             <div className="flex lg:hidden items-center gap-1.5">
+              <PWAInstallButton theme={theme} variant="header-compact" />
               <ThemeToggleButton
                 theme={theme}
                 onToggleTheme={onToggleTheme}
@@ -293,8 +295,9 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </nav>
 
-          {/* Right: Theme Switcher, User Identity & Sign Out */}
+          {/* Right: Install App, Theme Switcher, User Identity & Sign Out */}
           <div className="hidden lg:flex items-center gap-2">
+            <PWAInstallButton theme={theme} variant="header" />
             <ThemeToggleButton
               theme={theme}
               onToggleTheme={onToggleTheme}

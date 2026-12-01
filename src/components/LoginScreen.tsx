@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AppTheme, User } from '../types';
 import { Logo } from './Logo';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   Lock,
   Eye,
@@ -194,16 +195,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   return (
     <div className={`min-h-screen ${loginBg} flex flex-col justify-center py-14 px-4 sm:px-6 lg:px-8 relative overflow-hidden transition-colors`}>
-      {/* Floating Theme Toggle */}
-      {onToggleTheme && (
-        <div className="fixed top-10 right-4 z-50">
+      {/* Floating Install & Theme Toggle */}
+      <div className="fixed top-10 right-4 z-50 flex items-center gap-2">
+        <PWAInstallButton theme={theme} variant="floating" />
+        {onToggleTheme && (
           <ThemeToggleButton
             theme={theme}
             onToggleTheme={onToggleTheme}
             variant="floating"
           />
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Subtle geometric institutional / festive backdrop */}
       <div className="absolute inset-0 opacity-15 pointer-events-none">
