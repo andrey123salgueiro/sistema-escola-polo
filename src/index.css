@@ -36,3 +36,115 @@
     padding-right: 0 !important;
   }
 }
+
+@keyframes christmasSnowFall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--snow-opacity, 0.9);
+  }
+  50% {
+    transform: translate3d(var(--snow-sway, 24px), 50vh, 0) rotate(180deg);
+    opacity: var(--snow-opacity, 0.9);
+  }
+  90% {
+    opacity: var(--snow-opacity, 0.85);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-sway, 24px) * -0.6), 108vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@keyframes christmasSleighFly {
+  0% {
+    transform: translate3d(-340px, 14px, 0) rotate(-3deg);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  20% {
+    transform: translate3d(18vw, -6px, 0) rotate(1.5deg);
+  }
+  40% {
+    transform: translate3d(40vw, 12px, 0) rotate(-2deg);
+  }
+  60% {
+    transform: translate3d(62vw, -10px, 0) rotate(2deg);
+  }
+  80% {
+    transform: translate3d(84vw, 8px, 0) rotate(-1.5deg);
+    opacity: 1;
+  }
+  95% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 340px), -14px, 0) rotate(2deg);
+    opacity: 0;
+  }
+}
+
+@keyframes christmasBulbGlow {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes christmasStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.15);
+  }
+}
+
+.animate-christmas-snow {
+  animation: christmasSnowFall var(--snow-duration, 14s) linear infinite;
+  animation-delay: var(--snow-delay, 0s);
+  will-change: transform, opacity;
+}
+
+.animate-christmas-sleigh {
+  animation: christmasSleighFly 20s linear infinite;
+  animation-delay: -1.5s;
+  will-change: transform, opacity;
+}
+
+.animate-christmas-bulb {
+  animation: christmasBulbGlow 2.2s ease-in-out infinite;
+  transform-origin: center top;
+  will-change: transform, opacity;
+}
+
+.animate-christmas-star {
+  animation: christmasStarTwinkle 3.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-christmas-snow,
+  .animate-christmas-sleigh,
+  .animate-christmas-bulb,
+  .animate-christmas-star {
+    animation: none !important;
+  }
+  .animate-christmas-sleigh,
+  .animate-christmas-snow {
+    display: none !important;
+  }
+}
+

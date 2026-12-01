@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppTheme } from '../types';
 import { Logo } from './Logo';
 import {
   Mail,
@@ -22,16 +23,32 @@ interface FooterProps {
   onOpenContact: () => void;
   schoolLogoUrl?: string;
   variant?: 'light' | 'dark';
+  theme?: AppTheme;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   onOpenContact,
   schoolLogoUrl,
+  theme = 'padrao',
 }) => {
+  const footerBg =
+    theme === 'natal'
+      ? 'bg-[#0b1f18] text-slate-300 border-t border-emerald-900/80'
+      : theme === 'natal-noite'
+      ? 'bg-slate-950/95 text-slate-300 border-t border-sky-400/20'
+      : 'bg-slate-950 text-slate-300 border-t border-slate-800';
+
+  const ribbonGradient =
+    theme === 'natal'
+      ? 'from-red-500 via-amber-400 to-emerald-500'
+      : theme === 'natal-noite'
+      ? 'from-sky-400 via-amber-300 to-sky-400'
+      : 'from-amber-500 via-blue-600 to-amber-500';
+
   return (
-    <footer className="mt-8 bg-slate-950 text-slate-300 border-t border-slate-800 font-sans print:hidden">
+    <footer className={`mt-8 ${footerBg} font-sans print:hidden transition-colors`}>
       {/* Top Accent Ribbon */}
-      <div className="h-0.5 bg-gradient-to-r from-amber-500 via-blue-600 to-amber-500" />
+      <div className={`h-0.5 bg-gradient-to-r ${ribbonGradient}`} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-start">

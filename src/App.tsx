@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  AppTheme,
   User,
   Question,
   QuestionSection,
@@ -71,6 +72,7 @@ import { ClassPerformance } from './components/ClassPerformance';
 import { ReportViewModal } from './components/ReportViewModal';
 import { AdminProfileModal } from './components/AdminProfileModal';
 import { TeacherProfileModal } from './components/TeacherProfileModal';
+import { ChristmasAtmosphere } from './components/ChristmasAtmosphere';
 import {
   AdminTeamManagement,
   isGeneralDirector,
@@ -80,6 +82,13 @@ import { CheckCircle2 } from 'lucide-react';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const LOGO_STORAGE_KEY = `school_custom_logo_${firebaseConfig.firestoreDatabaseId || 'default'}`;
+const THEME_STORAGE_KEY = `pre_conselho_theme_${firebaseConfig.firestoreDatabaseId || 'default'}`;
+
+const THEME_LABELS: Record<AppTheme, string> = {
+  natal: 'Clima de Natal',
+  'natal-noite': 'Noite de Natal',
+  padrao: 'Tema Padrão',
+};
 
 export default function App() {
   const [users, setUsers] = useState<User[]>([]);
@@ -128,9 +137,34 @@ export default function App() {
   // Notification toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // App Theme state (Natal | Noite de Natal | Padrão)
+  const [theme, setTheme] = useState<AppTheme>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY) as AppTheme | null;
+      if (saved === 'natal' || saved === 'natal-noite' || saved === 'padrao') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'natal';
+  });
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleToggleTheme = () => {
+    const order: AppTheme[] = ['natal', 'natal-noite', 'padrao'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
+    setTheme(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+    showToast(`Tema alterado para: ${THEME_LABELS[next]}`);
   };
 
   // Initial load and Real-time Firestore Subscriptions
@@ -758,9 +792,10 @@ export default function App() {
   // If user is not authenticated, show login screen
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-stone-100 flex flex-col font-sans">
+      <div className="min-h-screen bg-stone-100 flex flex-col font-sans relative">
+        <ChristmasAtmosphere theme={theme} isDarkBackdrop={true} />
         {toastMessage && (
-          <div className="fixed top-4 right-4 z-50 bg-stone-900 text-stone-50 border border-stone-700 px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs max-w-md">
+          <div className="fixed top-20 right-4 z-50 bg-stone-900 text-stone-50 border border-stone-700 px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs max-w-md">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toastMessage}</span>
           </div>
@@ -770,6 +805,8 @@ export default function App() {
           onLoginSuccess={handleLoginSuccess}
           schoolLogoUrl={schoolLogoUrl}
           onOpenContact={() => setIsContactModalOpen(true)}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
         <ContactModal
           isOpen={isContactModalOpen}
@@ -786,11 +823,23 @@ export default function App() {
   const onlyTeachers = users.filter((u) => u.role === 'professor');
   const onlyAdminUsers = users.filter((u) => u.role === 'diretora');
 
+  const appBackground =
+    theme === 'natal'
+      ? 'bg-gradient-to-b from-red-50/45 via-stone-100 to-emerald-50/45'
+      : theme === 'natal-noite'
+      ? 'bg-[#071122]'
+      : 'bg-stone-100';
+
   return (
-    <div className="min-h-screen bg-stone-100 flex flex-col font-sans print:block print:min-h-0 print:bg-white">
+    <div
+      className={`min-h-screen ${appBackground} flex flex-col font-sans relative transition-colors print:block print:min-h-0 print:bg-white`}
+    >
+      {/* Festive Christmas Overlay (Lights, Falling Snow, Santa's Sleigh) */}
+      <ChristmasAtmosphere theme={theme} isDarkBackdrop={false} />
+
       {/* Toast notification banner */}
       {toastMessage && (
-        <div className="fixed top-4 right-4 z-50 bg-stone-900 text-stone-50 border border-stone-700 px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs max-w-md animate-fade-in print:hidden">
+        <div className="fixed top-24 right-4 z-50 bg-stone-900 text-stone-50 border border-stone-700 px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs max-w-md animate-fade-in print:hidden">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
@@ -801,6 +850,8 @@ export default function App() {
         currentUser={currentUser}
         activeTab={activeTab}
         schoolLogoUrl={schoolLogoUrl}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         onOpenProfile={() => setIsProfileModalOpen(true)}
         onSelectTab={(tab) => {
           setActiveTab(tab);
@@ -813,7 +864,25 @@ export default function App() {
       />
 
       {/* Main Content Body */}
-      <main className={`flex-1 pb-16 print:pb-0 ${viewingReport ? 'print:hidden' : ''}`}>
+      <main
+        className={`flex-1 pb-16 relative z-10 print:pb-0 ${
+          viewingReport ? 'print:hidden' : ''
+        }`}
+      >
+        <div
+          className={
+            theme === 'natal-noite'
+              ? 'max-w-7xl mx-auto px-2 sm:px-6 my-4'
+              : ''
+          }
+        >
+          <div
+            className={
+              theme === 'natal-noite'
+                ? 'bg-stone-50/95 rounded-2xl shadow-2xl border border-sky-400/20 print:bg-white print:shadow-none print:border-0'
+                : ''
+            }
+          >
         {isDiretora ? (
           /* DIREÇÃO / COORDENAÇÃO VIEWS */
           <>
@@ -1022,12 +1091,15 @@ export default function App() {
             )}
           </>
         )}
+          </div>
+        </div>
       </main>
 
       {/* Institutional School Footer with Developer Credits */}
       <Footer
         onOpenContact={() => setIsContactModalOpen(true)}
         schoolLogoUrl={schoolLogoUrl}
+        theme={theme}
       />
 
       {/* Developer Contact & Logo Configuration Modal */}

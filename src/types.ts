@@ -1,5 +1,6 @@
 export type UserRole = 'diretora' | 'professor';
 export type ConceptRating = 'otimo' | 'bom' | 'regular' | 'ruim';
+export type AppTheme = 'natal' | 'natal-noite' | 'padrao';
 
 export interface User {
   id: string;

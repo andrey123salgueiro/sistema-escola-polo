@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { User } from '../types';
+import { AppTheme, User } from '../types';
 import { Logo } from './Logo';
+import { ThemeToggleButton } from './ThemeToggleButton';
 import {
   Lock,
   Eye,
@@ -18,7 +19,6 @@ import {
   DEVELOPER_NAME,
   DEVELOPER_MENTOR,
   DEVELOPER_CLASS,
-  DEVELOPER_EMAIL,
   SYSTEM_VERSION,
 } from '../data/initialData';
 
@@ -27,6 +27,8 @@ interface LoginScreenProps {
   onLoginSuccess: (user: User) => void;
   schoolLogoUrl?: string;
   onOpenContact?: () => void;
+  theme?: AppTheme;
+  onToggleTheme?: () => void;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,6 +46,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLoginSuccess,
   schoolLogoUrl,
   onOpenContact,
+  theme = 'padrao',
+  onToggleTheme,
 }) => {
   // Tabs: 'professor' | 'diretora'
   const [activeTab, setActiveTab] = useState<'professor' | 'diretora'>('professor');
@@ -181,12 +185,46 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     onLoginSuccess(matchedAdmin);
   };
 
+  const loginBg =
+    theme === 'natal'
+      ? 'bg-gradient-to-br from-[#0b1f18] via-[#102521] to-[#3b0d14]'
+      : theme === 'natal-noite'
+      ? 'bg-gradient-to-b from-[#040914] via-[#0a1628] to-[#0f223d]'
+      : 'bg-slate-900';
+
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Subtle geometric institutional backdrop */}
-      <div className="absolute inset-0 opacity-10 pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-amber-400 blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-blue-600 blur-3xl" />
+    <div className={`min-h-screen ${loginBg} flex flex-col justify-center py-14 px-4 sm:px-6 lg:px-8 relative overflow-hidden transition-colors`}>
+      {/* Floating Theme Toggle */}
+      {onToggleTheme && (
+        <div className="fixed top-10 right-4 z-50">
+          <ThemeToggleButton
+            theme={theme}
+            onToggleTheme={onToggleTheme}
+            variant="floating"
+          />
+        </div>
+      )}
+
+      {/* Subtle geometric institutional / festive backdrop */}
+      <div className="absolute inset-0 opacity-15 pointer-events-none">
+        <div
+          className={`absolute -top-40 -right-40 w-96 h-96 rounded-full blur-3xl ${
+            theme === 'natal'
+              ? 'bg-red-500'
+              : theme === 'natal-noite'
+              ? 'bg-sky-400'
+              : 'bg-amber-400'
+          }`}
+        />
+        <div
+          className={`absolute -bottom-40 -left-40 w-96 h-96 rounded-full blur-3xl ${
+            theme === 'natal'
+              ? 'bg-emerald-500'
+              : theme === 'natal-noite'
+              ? 'bg-indigo-500'
+              : 'bg-blue-600'
+          }`}
+        />
       </div>
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
