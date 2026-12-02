@@ -18,25 +18,30 @@ import {
   FileText,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { WhatsAppReminderButton } from './WhatsAppReminderButton';
 
 interface DirectorDashboardProps {
   reports: PreCouncilReport[];
   teachers: User[];
+  currentUser?: User;
   onOpenReport: (report: PreCouncilReport) => void;
   onPrintReport: (report: PreCouncilReport) => void;
   onDeleteReport: (reportId: string) => void;
   onDeleteMultipleReports?: (reportIds: string[]) => void;
   onQuickSign: (reportId: string, signatureType: 'diretora' | 'pedagoga') => void;
+  onUpdateTeacher?: (teacher: User) => Promise<void> | void;
 }
 
 export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({
   reports,
   teachers,
+  currentUser,
   onOpenReport,
   onPrintReport,
   onDeleteReport,
   onDeleteMultipleReports,
   onQuickSign,
+  onUpdateTeacher,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedClass, setSelectedClass] = useState('all');
@@ -387,6 +392,7 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({
                 {filteredReports.map((report) => {
                   const isSigned = report.diretoraSignature?.signed;
                   const isUnfilled = report.status === 'pendente' || report.status === 'rascunho';
+                  const teacherObj = teachers.find((t) => t.id === report.teacherId);
 
                   return (
                     <tr
@@ -417,7 +423,9 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({
                       {/* Professor */}
                       <td className="py-3 px-4">
                         <div className="font-medium text-stone-900">{report.teacherName}</div>
-                        <div className="text-[10px] text-stone-400">ID: {report.teacherId}</div>
+                        <div className="text-[10px] text-stone-400">
+                          {teacherObj?.phone ? `WhatsApp: ${teacherObj.phone}` : `ID: ${report.teacherId}`}
+                        </div>
                       </td>
 
                       {/* Data */}
@@ -456,9 +464,21 @@ export const DirectorDashboard: React.FC<DirectorDashboardProps> = ({
 
                       {/* Actions */}
                       <td
-                        className="py-3 px-4 text-right space-x-1"
+                        className="py-3 px-4 text-right space-x-1 whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {isUnfilled && (
+                          <WhatsAppReminderButton
+                            teacher={teacherObj}
+                            teacherName={report.teacherName}
+                            report={report}
+                            senderName={currentUser?.name}
+                            onSaveTeacherPhone={onUpdateTeacher}
+                            compact
+                            label="Avisar WhatsApp"
+                          />
+                        )}
+
                         <button
                           onClick={() => onOpenReport(report)}
                           className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold rounded-lg text-xs transition-colors inline-flex items-center gap-1"

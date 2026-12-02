@@ -29,24 +29,29 @@ import {
   getTeacherSubjectsForClass,
   isSameClassGroup,
 } from '../utils/teacherUtils';
+import { WhatsAppReminderButton } from './WhatsAppReminderButton';
 
 interface ReleaseReportManagementProps {
   teachers: User[];
   reports: PreCouncilReport[];
   classes?: SchoolClass[];
   subjects?: SchoolSubject[];
+  currentUser?: User;
   onReleaseReports: (newReports: PreCouncilReport[]) => void;
   onCancelRelease: (reportId: string) => void;
   onOpenReport: (report: PreCouncilReport) => void;
+  onUpdateTeacher?: (teacher: User) => Promise<void> | void;
 }
 
 export const ReleaseReportManagement: React.FC<ReleaseReportManagementProps> = ({
   teachers,
   reports,
   classes,
+  currentUser,
   onReleaseReports,
   onCancelRelease,
   onOpenReport,
+  onUpdateTeacher,
 }) => {
   const availableClassNames =
     classes && classes.length > 0 ? classes.map((c) => c.name) : AVAILABLE_CLASSES;
@@ -578,6 +583,7 @@ export const ReleaseReportManagement: React.FC<ReleaseReportManagementProps> = (
               const isRascunho = report.status === 'rascunho';
               const isEnviado = report.status === 'enviado';
               const isVisto = report.status === 'visto';
+              const teacherObj = teachers.find((t) => t.id === report.teacherId);
 
               return (
                 <div
@@ -625,13 +631,33 @@ export const ReleaseReportManagement: React.FC<ReleaseReportManagementProps> = (
                       )}
                     </div>
 
-                    <p className="text-xs text-stone-600">
-                      Professor(a): <strong>{report.teacherName}</strong>
+                    <p className="text-xs text-stone-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>
+                        Professor(a): <strong>{report.teacherName}</strong>
+                      </span>
+                      {teacherObj?.phone && (
+                        <span className="text-[11px] text-emerald-700 font-medium">
+                          · WhatsApp: {teacherObj.phone}
+                        </span>
+                      )}
                     </p>
                   </div>
 
                   {/* Action buttons */}
-                  <div className="flex items-center gap-2 self-end sm:self-center">
+                  <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
+                    {/* WhatsApp Reminder for pending/draft */}
+                    {(isPendente || isRascunho) && (
+                      <WhatsAppReminderButton
+                        teacher={teacherObj}
+                        teacherName={report.teacherName}
+                        report={report}
+                        senderName={currentUser?.name}
+                        onSaveTeacherPhone={onUpdateTeacher}
+                        compact
+                        label="Avisar no WhatsApp"
+                      />
+                    )}
+
                     {/* View Report if submitted or in progress */}
                     {!isPendente && (
                       <button

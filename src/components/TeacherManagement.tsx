@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { User, SchoolClass, SchoolSubject } from '../types';
+import { User, SchoolClass, SchoolSubject, PreCouncilReport } from '../types';
 import * as XLSX from 'xlsx';
 import {
   AVAILABLE_CLASSES,
@@ -11,6 +11,7 @@ import {
   Trash2,
   Edit,
   Mail,
+  Phone,
   BookOpen,
   Layers,
   CheckCircle,
@@ -27,13 +28,20 @@ import {
   Crown,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
-import { getTeacherSubjects } from '../utils/teacherUtils';
+import {
+  formatPhoneInput,
+  getTeacherSubjects,
+  getWhatsAppDigits,
+} from '../utils/teacherUtils';
+import { WhatsAppReminderButton } from './WhatsAppReminderButton';
 
 interface TeacherManagementProps {
   teachers: User[];
   allUsers?: User[];
   classes?: SchoolClass[];
   subjects?: SchoolSubject[];
+  reports?: PreCouncilReport[];
+  currentUserName?: string;
   onAddTeacher: (newTeacher: User) => void;
   onAddMultipleTeachers?: (newTeachers: User[]) => void;
   onUpdateTeacher: (teacher: User) => void;
@@ -51,6 +59,7 @@ interface ImportedTeacherPreview {
   classes: string[];
   classSubjects?: Record<string, string[]>;
   email: string;
+  phone?: string;
   password: string;
 }
 
@@ -147,6 +156,8 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   allUsers,
   classes,
   subjects,
+  reports = [],
+  currentUserName,
   onAddTeacher,
   onAddMultipleTeachers,
   onUpdateTeacher,
@@ -170,6 +181,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   // Form states
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('123');
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([
     availableSubjectNames[0] || AVAILABLE_SUBJECTS[0],
@@ -200,6 +212,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
   const resetForm = () => {
     setName('');
     setEmail('');
+    setPhone('');
     setPassword('123');
     setSelectedSubjects([availableSubjectNames[0] || AVAILABLE_SUBJECTS[0]]);
     setSelectedClasses([availableClassNames[0] || '6º Ano A']);
@@ -223,6 +236,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     const currentSubjects = getTeacherSubjects(teacher);
     setName(teacher.name);
     setEmail(teacher.email);
+    setPhone(teacher.phone ? formatPhoneInput(teacher.phone) : '');
     setPassword(teacher.password || '123');
     setSelectedSubjects(
       currentSubjects.length > 0
@@ -377,6 +391,13 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
       return;
     }
 
+    const cleanPhone = phone.trim() ? formatPhoneInput(phone.trim()) : '';
+    if (cleanPhone && !getWhatsAppDigits(cleanPhone)) {
+      setFeedbackMsg('Se informar telefone/WhatsApp, digite um número válido com DDD (ex: (44) 99999-9999).');
+      setTimeout(() => setFeedbackMsg(null), 4000);
+      return;
+    }
+
     const cleanName = name.trim();
     const cleanEmail = email.trim() || generateInstitutionEmail(cleanName);
     const cleanPass = password.trim() || '123';
@@ -397,12 +418,13 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
     if (editingTeacherId) {
       const existing = teachers.find((t) => t.id === editingTeacherId);
       if (existing) {
-        const { classSubjects: _oldMap, ...restExisting } = existing;
+        const { classSubjects: _oldMap, phone: _oldPhone, ...restExisting } = existing;
         onUpdateTeacher({
           ...restExisting,
           name: cleanName,
           username: cleanName,
           email: cleanEmail,
+          ...(cleanPhone ? { phone: cleanPhone } : {}),
           password: cleanPass,
           subject: joinedSubject,
           subjects: selectedSubjects,
@@ -419,6 +441,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         name: cleanName,
         username: cleanName,
         email: cleanEmail,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
         password: cleanPass,
         role: 'professor',
         subject: joinedSubject,
@@ -520,6 +543,14 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
             h.includes('subject')
         );
         const emailIdx = headers.findIndex((h) => h.includes('email') || h.includes('e-mail'));
+        const phoneIdx = headers.findIndex(
+          (h) =>
+            h.includes('telefone') ||
+            h.includes('whatsapp') ||
+            h.includes('celular') ||
+            h.includes('fone') ||
+            h.includes('contato')
+        );
         const passwordIdx = headers.findIndex(
           (h) => h.includes('senha') || h.includes('password')
         );
@@ -537,6 +568,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
             classes: string[];
             classSubjects: Record<string, string[]>;
             email: string;
+            phone: string;
             password: string;
           }
         >();
@@ -562,6 +594,10 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
           const rawEmail =
             emailIdx >= 0 && row[emailIdx] !== undefined && row[emailIdx] !== null
               ? String(row[emailIdx]).trim()
+              : '';
+          const rawPhone =
+            phoneIdx >= 0 && row[phoneIdx] !== undefined && row[phoneIdx] !== null
+              ? formatPhoneInput(String(row[phoneIdx]).trim())
               : '';
           const rawPassword =
             passwordIdx >= 0 && row[passwordIdx] !== undefined && row[passwordIdx] !== null
@@ -589,6 +625,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
               if (!existingEntry.subjects.includes(s)) existingEntry.subjects.push(s);
             });
             if (!existingEntry.email && rawEmail) existingEntry.email = rawEmail;
+            if (!existingEntry.phone && rawPhone) existingEntry.phone = rawPhone;
             if (!existingEntry.password && rawPassword) existingEntry.password = rawPassword;
           } else {
             const initialClassSubjects: Record<string, string[]> = {};
@@ -603,6 +640,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
               classes: parsedClasses,
               classSubjects: initialClassSubjects,
               email: rawEmail,
+              phone: rawPhone,
               password: rawPassword,
             });
           }
@@ -645,6 +683,8 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
               );
             });
 
+            const resolvedPhone = entry.phone || existingTeacher?.phone || '';
+
             return {
               existingId: existingTeacher?.id,
               name: existingTeacher?.name || entry.name,
@@ -659,6 +699,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                 entry.email ||
                 existingTeacher?.email ||
                 generateInstitutionEmail(entry.name),
+              ...(resolvedPhone ? { phone: resolvedPhone } : {}),
               password: entry.password || existingTeacher?.password || '123',
             };
           }
@@ -691,6 +732,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
           name: item.name,
           username: existing.username || item.name,
           email: item.email,
+          ...(item.phone ? { phone: item.phone } : {}),
           password: item.password,
           subject: item.subject,
           subjects: item.subjects,
@@ -705,6 +747,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         name: item.name,
         username: item.name,
         email: item.email,
+        ...(item.phone ? { phone: item.phone } : {}),
         password: item.password,
         role: 'professor',
         subject: item.subject,
@@ -753,6 +796,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         'Matéria': 'Matemática, Física',
         'Turmas': '6º Ano A, 7º Ano B, 1º Ano EM',
         'E-mail': 'carlos.souza@escola.pr.gov.br',
+        'Telefone / WhatsApp': '(44) 99999-9999',
         'Senha': '123',
       },
       {
@@ -760,6 +804,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         'Matéria': 'Língua Portuguesa',
         'Turmas': '6º Ano A, 9º Ano A, 1º Ano EM',
         'E-mail': '',
+        'Telefone / WhatsApp': '',
         'Senha': '',
       },
       {
@@ -767,6 +812,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         'Matéria': 'Ciências da Natureza',
         'Turmas': '6º Ano B',
         'E-mail': '',
+        'Telefone / WhatsApp': '',
         'Senha': '',
       },
       {
@@ -774,6 +820,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         'Matéria': 'Biologia',
         'Turmas': '1º Ano EM',
         'E-mail': '',
+        'Telefone / WhatsApp': '',
         'Senha': '',
       },
     ];
@@ -791,6 +838,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
       'Matéria': getTeacherSubjects(t).join(', '),
       'Turmas': (t.classes || []).join(', '),
       'E-mail': t.email,
+      'Telefone / WhatsApp': t.phone || '',
       'Senha': t.password || '123',
     }));
 
@@ -942,7 +990,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Nome */}
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -975,6 +1023,26 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                 />
                 <p className="text-[11px] text-stone-500 mt-0.5">
                   E-mail usado pelo professor para entrar. Se vazio, gera @escola.pr.gov.br.
+                </p>
+              </div>
+
+              {/* Telefone / WhatsApp */}
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Telefone / WhatsApp (DDD)
+                </label>
+                <div className="relative">
+                  <Phone className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    placeholder="(44) 99999-9999"
+                    value={phone}
+                    onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                    className="w-full pl-8 pr-3 py-2 bg-stone-50 border border-stone-300 rounded-lg text-xs text-stone-900 focus:bg-white focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  Usado pela Direção para enviar avisos diretos no WhatsApp.
                 </p>
               </div>
 
@@ -1261,7 +1329,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       : 'Clique para escolher a planilha Excel (.xlsx, .xls) ou CSV'}
                   </span>
                   <span className="text-[11px] text-stone-500 mt-1">
-                    Colunas reconhecidas: <strong>Nome do Professor</strong>, <strong>Turma(s)</strong>, <strong>Matéria / Disciplina</strong> (e opcionalmente E-mail e Senha)
+                    Colunas reconhecidas: <strong>Nome do Professor</strong>, <strong>Turma(s)</strong>, <strong>Matéria / Disciplina</strong> (e opcionalmente Telefone / WhatsApp, E-mail e Senha)
                   </span>
                 </label>
               </div>
@@ -1315,7 +1383,9 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                             </span>
                           </div>
                           <p className="text-[11px] text-stone-500">
-                            {item.email} · Senha: <span className="font-mono font-bold">{item.password}</span>
+                            {item.email}
+                            {item.phone ? ` · WhatsApp: ${item.phone}` : ''}
+                            {' · '}Senha: <span className="font-mono font-bold">{item.password}</span>
                           </p>
                         </div>
 
@@ -1433,6 +1503,11 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
         <div className="divide-y divide-stone-100">
           {filteredTeachers.map((teacher) => {
             const teacherSubjects = getTeacherSubjects(teacher);
+            const teacherPendingReports = reports.filter(
+              (r) =>
+                r.teacherId === teacher.id &&
+                (r.status === 'pendente' || r.status === 'rascunho')
+            );
             return (
             <div
               key={teacher.id}
@@ -1464,6 +1539,17 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
                       <Mail className="w-3.5 h-3.5 text-stone-400" />
                       {teacher.email}
                     </span>
+                    {teacher.phone ? (
+                      <span className="flex items-center gap-1 text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 text-[11px] font-medium">
+                        <Phone className="w-3 h-3 text-emerald-700" />
+                        {teacher.phone}
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-stone-400 text-[11px]">
+                        <Phone className="w-3 h-3" />
+                        Sem WhatsApp
+                      </span>
+                    )}
                     <span className="flex items-center gap-1 text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 text-[11px] font-mono">
                       <KeyRound className="w-3 h-3 text-amber-600" />
                       Senha: <strong>{teacher.password || '123'}</strong>
@@ -1504,7 +1590,21 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2 self-end sm:self-center">
+              <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
+                <WhatsAppReminderButton
+                  teacher={teacher}
+                  teacherName={teacher.name}
+                  pendingReports={teacherPendingReports}
+                  senderName={currentUserName}
+                  onSaveTeacherPhone={onUpdateTeacher}
+                  compact
+                  label={
+                    teacherPendingReports.length > 0
+                      ? `Cobrar (${teacherPendingReports.length})`
+                      : 'WhatsApp'
+                  }
+                />
+
                 {canPromoteToDirector && onPromoteToDirector && (
                   <button
                     type="button"

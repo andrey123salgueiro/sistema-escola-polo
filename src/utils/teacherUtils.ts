@@ -233,3 +233,103 @@ export function canPasteCopiedAnswers(
   return normalizeTeacherText(copied.component) !== normalizeTeacherText(targetComponent);
 }
 
+export function extractDigits(value?: string | null): string {
+  return (value || '').replace(/\D/g, '');
+}
+
+export function formatPhoneInput(value?: string | null): string {
+  let digits = extractDigits(value);
+  if (!digits) return '';
+
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    digits = digits.slice(2);
+  }
+  digits = digits.slice(0, 11);
+
+  if (digits.length <= 2) {
+    return `(${digits}`;
+  }
+  if (digits.length <= 6) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  }
+  if (digits.length <= 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+}
+
+export function getWhatsAppDigits(phone?: string | null): string | null {
+  let digits = extractDigits(phone);
+  if (!digits) return null;
+
+  if (digits.startsWith('0') && digits.length >= 11) {
+    digits = digits.slice(1);
+  }
+
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`;
+  }
+
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    return digits;
+  }
+
+  if (digits.length >= 10 && digits.length <= 15) {
+    return digits;
+  }
+
+  return null;
+}
+
+export function buildWhatsAppReminderUrl(params: {
+  phone?: string | null;
+  teacherName: string;
+  report?: PreCouncilReport;
+  pendingReports?: PreCouncilReport[];
+  senderName?: string;
+}): string | null {
+  const waDigits = getWhatsAppDigits(params.phone);
+  if (!waDigits) return null;
+
+  const lines: string[] = [`Olá, Prof. ${params.teacherName}! Tudo bem?`];
+
+  if (params.report) {
+    const statusLabel =
+      params.report.status === 'rascunho'
+        ? 'em rascunho (aguardando envio final)'
+        : 'pendente de preenchimento';
+    lines.push(
+      `Lembramos gentilmente que a ficha de Pré-Conselho da turma *${params.report.classGroup}* (${params.report.component} - ${params.report.bimester}) está ${statusLabel}.`
+    );
+  } else if (params.pendingReports && params.pendingReports.length > 0) {
+    const previewItems = params.pendingReports
+      .slice(0, 5)
+      .map((r) => `• ${r.classGroup} (${r.component} - ${r.bimester})`);
+    if (params.pendingReports.length > 5) {
+      previewItems.push(`• ...e mais ${params.pendingReports.length - 5} ficha(s)`);
+    }
+    lines.push(
+      `Lembramos gentilmente que você possui ${params.pendingReports.length} ${
+        params.pendingReports.length === 1
+          ? 'ficha de Pré-Conselho pendente'
+          : 'fichas de Pré-Conselho pendentes'
+      } no sistema:`
+    );
+    lines.push(...previewItems);
+  } else {
+    lines.push(
+      'Lembramos gentilmente de verificar suas fichas de Pré-Conselho pendentes no sistema da escola.'
+    );
+  }
+
+  lines.push(
+    'Poderia preencher e enviar assim que possível para a organização do Conselho de Classe? Muito obrigado(a)!'
+  );
+
+  if (params.senderName) {
+    lines.push(`Atenciosamente,\n${params.senderName} - Direção/Coordenação`);
+  }
+
+  return `https://wa.me/${waDigits}?text=${encodeURIComponent(lines.join('\n\n'))}`;
+}
+

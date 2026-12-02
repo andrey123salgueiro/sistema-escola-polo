@@ -6,6 +6,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  phone?: string; // Telefone / WhatsApp com DDD
   username?: string;
   password?: string;
   role: UserRole;

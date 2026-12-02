@@ -957,6 +957,7 @@ export default function App() {
               <DirectorDashboard
                 reports={reports}
                 teachers={onlyTeachers}
+                currentUser={currentUser}
                 onOpenReport={(rep) => {
                   setAutoPrintModal(false);
                   setViewingReport(rep);
@@ -968,6 +969,7 @@ export default function App() {
                 onDeleteReport={handleDeleteReport}
                 onDeleteMultipleReports={handleDeleteMultipleReports}
                 onQuickSign={handleQuickSign}
+                onUpdateTeacher={handleUpdateTeacher}
               />
             )}
 
@@ -1036,9 +1038,11 @@ export default function App() {
                 reports={reports}
                 classes={classes}
                 subjects={subjects}
+                currentUser={currentUser}
                 onReleaseReports={handleReleaseReports}
                 onCancelRelease={handleCancelRelease}
                 onOpenReport={(rep) => setViewingReport(rep)}
+                onUpdateTeacher={handleUpdateTeacher}
               />
             )}
 
@@ -1048,6 +1052,8 @@ export default function App() {
                 allUsers={users}
                 classes={classes}
                 subjects={subjects}
+                reports={reports}
+                currentUserName={currentUser.name}
                 onAddTeacher={handleAddTeacher}
                 onAddMultipleTeachers={handleAddMultipleTeachers}
                 onUpdateTeacher={handleUpdateTeacher}

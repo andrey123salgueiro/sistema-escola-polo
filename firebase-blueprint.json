@@ -8,6 +8,7 @@
         "id": { "type": "string", "description": "ID do usuário" },
         "name": { "type": "string", "description": "Nome completo" },
         "email": { "type": "string", "description": "Email institucional" },
+        "phone": { "type": "string", "description": "Telefone / WhatsApp com DDD do usuário" },
         "username": { "type": "string", "description": "Nome de usuário de acesso" },
         "password": { "type": "string", "description": "Senha de acesso" },
         "role": { "type": "string", "enum": ["diretora", "professor"], "description": "Papel no sistema" },

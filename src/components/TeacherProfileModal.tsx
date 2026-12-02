@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { User } from '../types';
 import {
+  formatPhoneInput,
   getTeacherClasses,
   getTeacherSubjects,
+  getWhatsAppDigits,
 } from '../utils/teacherUtils';
 import {
   X,
   UserCheck,
   Mail,
+  Phone,
   Lock,
   Eye,
   EyeOff,
@@ -35,6 +38,7 @@ export const TeacherProfileModal: React.FC<TeacherProfileModalProps> = ({
   onSaveProfile,
 }) => {
   const [email, setEmail] = useState(currentUser.email || '');
+  const [phone, setPhone] = useState(currentUser.phone || '');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -45,6 +49,7 @@ export const TeacherProfileModal: React.FC<TeacherProfileModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setEmail(currentUser.email || '');
+      setPhone(currentUser.phone ? formatPhoneInput(currentUser.phone) : '');
       setNewPassword('');
       setConfirmPassword('');
       setShowNewPassword(false);
@@ -94,13 +99,21 @@ export const TeacherProfileModal: React.FC<TeacherProfileModalProps> = ({
       }
     }
 
+    const cleanPhone = phone.trim() ? formatPhoneInput(phone.trim()) : '';
+    if (cleanPhone && !getWhatsAppDigits(cleanPhone)) {
+      setError('Se informar telefone/WhatsApp, digite um número válido com DDD (ex: (44) 99999-9999).');
+      return;
+    }
+
     const finalPassword = cleanNewPass || currentUser.password || '123';
 
     setIsSaving(true);
     try {
+      const { phone: _oldPhone, ...restUser } = currentUser;
       await onSaveProfile({
-        ...currentUser,
+        ...restUser,
         email: cleanEmail,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
         password: finalPassword,
       });
       onClose();
@@ -188,27 +201,46 @@ export const TeacherProfileModal: React.FC<TeacherProfileModalProps> = ({
             )}
           </div>
 
-          {/* Email / Gmail Field */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Seu E-mail / Gmail de Acesso *
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                id="input-teacher-profile-email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="seu.email@gmail.com ou @escola.pr.gov.br"
-                className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 font-medium"
-              />
+          {/* Email / Gmail & Phone Fields */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Seu E-mail / Gmail de Acesso *
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  id="input-teacher-profile-email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu.email@gmail.com"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 font-medium"
+                />
+              </div>
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              Este é o e-mail completo que você usará para entrar no sistema (pode ser o seu Gmail pessoal ou o @escola.pr.gov.br).
-            </p>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Telefone / WhatsApp (DDD)
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  id="input-teacher-profile-phone"
+                  value={phone}
+                  onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                  placeholder="(44) 99999-9999"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-medium"
+                />
+              </div>
+            </div>
           </div>
+          <p className="text-[11px] text-slate-500 -mt-2">
+            Use seu e-mail completo (@escola.pr.gov.br ou Gmail) para entrar no sistema e mantenha seu WhatsApp atualizado para avisos da Direção.
+          </p>
 
           {/* Password Section */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
